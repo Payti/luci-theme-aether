@@ -16,16 +16,11 @@ value shown is read from the router.
 Only the Scheduled Tasks page writes anything (`/etc/crontabs/root`), and only
 when you use it. With another theme active, the stock pages load instead.
 
-## Build
-
-Needs an OpenWrt 25.12 SDK with the LuCI feed installed. The package lands in
-`dist/`.
-
-    SDK=/path/to/sdk ./build.sh
-
 ## Install
 
-    scp -O dist/luci-theme-aether-*.apk root@192.168.1.1:/tmp/
+Download the `.apk` from the Releases page, then:
+
+    scp -O luci-theme-aether-*.apk root@192.168.1.1:/tmp/
     ssh root@192.168.1.1 'apk add --allow-untrusted /tmp/luci-theme-aether-*.apk'
 
 Installing only registers the theme. Select it under System > System >
@@ -33,8 +28,15 @@ Language and Style, or:
 
     uci set luci.main.mediaurlbase=/luci-static/aether && uci commit luci
 
-To go back, set it to `/luci-static/bootstrap`. Removing the package does that
-by itself.
+Then log out, log in again and reload with Ctrl+Shift+R. To go back, set it to
+`/luci-static/bootstrap`. Removing the package does that by itself.
+
+## Build
+
+Needs an OpenWrt 25.12 SDK with the LuCI feed installed. The package lands in
+`dist/`.
+
+    SDK=/path/to/sdk ./build.sh
 
 ## Tested on
 

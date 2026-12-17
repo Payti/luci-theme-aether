@@ -13,8 +13,10 @@ for d in etc/init.d etc/uci-defaults; do
 	[ ! -d "$P/$NAME/root/$d" ] || chmod 755 "$P/$NAME/root/$d"/*
 done
 
-ln -sfn "$P/$NAME" "$LINK"
-trap 'rm -f "$LINK"' EXIT
+# copied, not linked: the package records where it was built from
+rm -rf "$LINK"
+cp -r "$P/$NAME" "$LINK"
+trap 'rm -rf "$LINK"' EXIT
 rm -f "$SDK"/bin/packages/*/base/"$NAME"-*.apk
 make -C "$SDK" "package/$NAME/clean" "package/$NAME/compile" "CONFIG_PACKAGE_$NAME=m" V=s > "$P/build.log" 2>&1
 mkdir -p "$P/dist"
