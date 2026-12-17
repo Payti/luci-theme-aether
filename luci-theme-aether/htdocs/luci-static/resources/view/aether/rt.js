@@ -1,0 +1,674 @@
+'use strict';
+'require view';
+'require fs';
+'require poll';
+'require rpc';
+'require aether-lib as lib';
+
+/* Aether theme: Status -> Realtime Graphs. One view, five pages. With any
+ * other theme active the stock page is loaded instead. */
+
+const callDevices = rpc.declare({ object: 'luci-rpc', method: 'getNetworkDevices', expect: { '': {} } });
+const callWireless = rpc.declare({ object: 'luci-rpc', method: 'getWirelessDevices', expect: { '': {} } });
+const callHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
+const callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', expect: { 'interface': [] } });
+const callInfo = rpc.declare({ object: 'system', method: 'info', expect: { '': {} } });
+const callAssoc = rpc.declare({ object: 'iwinfo', method: 'assoclist', params: [ 'device' ], expect: { results: [] } });
+const callSurvey = rpc.declare({ object: 'iwinfo', method: 'survey', params: [ 'device' ], expect: { results: [] } });
+const callScan = rpc.declare({ object: 'iwinfo', method: 'scan', params: [ 'device' ], expect: { results: [] } });
+const callConntrack = rpc.declare({ object: 'luci', method: 'getConntrackList', expect: { result: [] } });
+const callLookup = rpc.declare({ object: 'network.rrdns', method: 'lookup', params: [ 'addrs', 'timeout', 'limit' ], expect: { '': {} } });
+const callSensors = rpc.declare({ object: 'luci.aether', method: 'sensors', expect: { sensors: [] } });
+
+const safe = (p, d) => L.resolveDefault(p, d);
+const now = () => performance.now() / 1000;
+const rgb = (c) => 'color:rgb(%s)'.format(c);
+
+function canvas(label) {
+	return E('canvas', {
+		'role': 'img', 'aria-label': label,
+		'style': 'position:absolute;inset:0;width:100%;height:100%'
+	});
+}
+
+function stat(title) {
+	const val = E('div', { 'class': 'ae-val' }, [ '–' ]), sub = E('div', { 'class': 'ae-sub' }, [ '\u00a0' ]), bar = E('i');
+
+	return {
+		node: E('div', { 'class': 'ae-card' }, [
+			E('div', { 'class': 'ae-label' }, [ E('span', {}, [ title ]) ]), val, sub, E('div', { 'class': 'ae-bar' }, [ bar ])
+		]),
+		set(value, subtitle, pct, color) {
+			val.textContent = value;
+			sub.textContent = subtitle || '\u00a0';
+			bar.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+			bar.style.background = color ? 'rgb(%s)'.format(color) : '';
+		}
+	};
+}
+
+function card(title, extra, body) {
+	return E('div', { 'class': 'ae-card' }, [ E('div', { 'class': 'ae-label' }, [ E('span', {}, [ title ]), ...extra ]), ...body ]);
+}
+
+/* a small "i" that shows its notes on hover, and stays open when clicked */
+function help(label, notes) {
+	const btn = E('button', {
+		'type': 'button', 'aria-label': label, 'aria-expanded': 'false',
+		'click': (ev) => {
+			const on = btn.getAttribute('aria-expanded') != 'true';
+
+			ev.stopPropagation();
+			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+
+			if (!on)
+				btn.blur();
+		}
+	}, [ 'i' ]);
+	const shut = () => btn.setAttribute('aria-expanded', 'false');
+
+	document.addEventListener('click', shut);
+	document.addEventListener('keydown', (ev) => { if (ev.key == 'Escape') shut(); });
+
+	return E('span', { 'class': 'ae-help' }, [ btn, E('div', { 'role': 'note', 'click': (ev) => ev.stopPropagation() },
+		notes.flatMap(([ head, text ]) => [ E('strong', {}, [ head ]), E('p', {}, Array.isArray(text) ? text : [ text ]) ])) ]);
+}
+
+function box(node) {
+	return E('div', { 'class': 'ae-big', 'style': 'position:relative;min-height:260px' }, [ node ]);
+}
+
+/* a labelled bar; parts are [ percent, "r,g,b" ] */
+function row(name, parts, text, pick) {
+	return E(pick ? 'button' : 'div', pick ? { 'type': 'button', 'click': pick } : {}, [
+		E('span', {}, [ name ]),
+		E('div', { 'class': 'ae-bar' }, parts.map((p) => E('i', { 'style': 'width:%.1f%%;background:rgb(%s)'.format(p[0], p[1]) }))),
+		E('em', {}, [ text ])
+	]);
+}
+
+function table(heads, rows, empty) {
+	return E('table', { 'class': 'table' }, [
+		E('tr', { 'class': 'tr table-titles' }, heads.map((h) => E('th', { 'class': 'th' }, [ h ]))),
+		...(rows.length ? rows.map((cells) => E('tr', { 'class': 'tr' }, cells.map((c, i) =>
+			E('td', { 'class': 'td mono', 'data-title': heads[i] }, [ c ])))) : [
+			E('tr', { 'class': 'tr placeholder' }, [ E('td', { 'class': 'td' }, [ E('em', {}, [ empty ]) ]) ])
+		])
+	]);
+}
+
+/* counters of one device as seen from the user's side: rx = towards them */
+function flow(a, b, dt, wan) {
+	const rx = Math.max(0, b.rx_bytes - a.rx_bytes) * 8 / dt, tx = Math.max(0, b.tx_bytes - a.tx_bytes) * 8 / dt;
+
+	return wan ? { rx, tx } : { rx: tx, tx: rx };
+}
+
+function findWan(ifaces) {
+	const up = ifaces.filter((i) => i.up && i.l3_device);
+	const has = (t) => up.find((i) => (i.route || []).some((r) => r.target == t && r.mask == 0));
+
+	return has('0.0.0.0') || has('::');
+}
+
+function accessPoints(wifi) {
+	const out = [];
+
+	for (const r in wifi)
+		for (const i of (wifi[r].interfaces || []))
+			if (i.ifname)
+				out.push({
+					dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname,
+					mhz: i.iwinfo?.frequency, channel: wifi[r].iwinfo?.channel, htmode: wifi[r].config?.htmode, noise: i.iwinfo?.noise
+				});
+
+	return out;
+}
+
+/* 2.4 GHz channel scores, 0 to 10: fewer and weaker overlapping networks
+ * score higher. Only 1, 6 and 11 are offered because they do not overlap.
+ * Same method as the owner's WiFi Analyzer. */
+function scoreChannels(nets) {
+	return [ 1, 6, 11 ].map((ch) => {
+		const f = 2407 + ch * 5;
+		const load = nets.reduce((sum, n) => {
+			const overlap = Math.max(0, Math.min(n.hi, f + 10) - Math.max(n.lo, f - 10)) / 20;
+			return sum + overlap * Math.min(1, Math.max(0, (n.signal + 95) / 40));
+		}, 0);
+
+		return { ch, score: 10 / (1 + load / 2), count: nets.filter((n) => n.lo < f + 10 && n.hi > f - 10).length };
+	});
+}
+
+/* ---- the pages ----
+ * each returns { nodes, scale(), lanes(), every: [ [ fn, seconds ] ], lag, window, margin } */
+
+const pages = {
+	load() {
+		const hists = {}, colors = lib.PALETTE;
+		const total = stat('CPU now'), l1 = stat('Load, 1 minute'), l5 = stat('Load, 5 minutes'), l15 = stat('Load, 15 minutes');
+		const rows = E('div', { 'class': 'ae-rows' });
+		let prev = null, cores = 1;
+
+		const sample = async () => {
+			const text = await safe(fs.read('/proc/stat'), ''), t = now(), cur = {};
+
+			for (const line of text.split('\n')) {
+				const m = line.match(/^(cpu\d*)\s+(.*)$/);
+
+				if (m)
+					cur[m[1]] = m[2].trim().split(/\s+/).map(Number);
+			}
+
+			const names = Object.keys(cur).filter((n) => n != 'cpu').sort(L.naturalCompare);
+
+			cores = Math.max(1, names.length);
+
+			if (prev) {
+				const use = {};
+
+				for (const n in cur) {
+					const d = cur[n].map((v, i) => Math.max(0, v - (prev[n]?.[i] ?? v)));
+					const sum = d.slice(0, 8).reduce((a, b) => a + b, 0) || 1;
+					const pc = (...i) => i.reduce((a, k) => a + (d[k] || 0), 0) / sum * 100;
+
+					use[n] = { apps: pc(0, 1), system: pc(2, 7), net: pc(5, 6), all: 100 - pc(3, 4) };
+					lib.push(hists[n] ||= [], { t, v: use[n].all }, 60);
+				}
+
+				if (use.cpu)
+					total.set(use.cpu.all.toFixed(0) + '%', '%d cores'.format(cores), use.cpu.all);
+
+				rows.replaceChildren(...names.map((n, i) => row('Core ' + (i + 1), [
+					[ use[n].apps, '56,189,248' ], [ use[n].system, '167,139,250' ], [ use[n].net, '251,191,36' ]
+				], use[n].all.toFixed(0) + '%')));
+			}
+
+			prev = cur;
+		};
+		const slow = async () => {
+			const info = await safe(callInfo(), {});
+
+			[ l1, l5, l15 ].forEach((c, i) => {
+				const v = (info.load?.[i] || 0) / 65535;
+				c.set(v.toFixed(2), v < cores ? 'of %d before work queues up'.format(cores) : 'more work than cores', v / cores * 100, v < cores ? null : '251,113,133');
+			});
+		};
+
+		return {
+			title: 'CPU cores', window: 60,
+			cards: [ total, l1, l5, l15 ],
+			scale: () => lib.linear(0, 100, [ [ 25, '25%' ], [ 50, '50%' ], [ 75, '75%' ], [ 100, '100%' ] ]),
+			lanes: () => Object.keys(hists).filter((n) => n != 'cpu').sort(L.naturalCompare).slice(0, 8)
+				.map((n, i) => ({ key: 'v', rgb: colors[i % 8], label: 'Core ' + (i + 1), hist: hists[n] })),
+			format: (v) => v.toFixed(0) + '%',
+			below: [ card('What each core is busy with', [ E('span', { 'class': 'ae-peaks ae-tag' }, [
+				E('span', { 'style': rgb('56,189,248') }, [ 'apps' ]), E('span', { 'style': rgb('167,139,250') }, [ 'system' ]),
+				E('span', { 'style': rgb('251,191,36') }, [ 'moving packets' ]) ]) ], [ rows ]) ],
+			every: [ [ sample, 1 ], [ slow, 3 ] ]
+		};
+	},
+
+	bandwidth() {
+		const hists = {}, links = E('div', { 'class': 'ae-rows' });
+		const down = stat('Download now'), up = stat('Upload now'), peak = stat('Peak, last minute'), sum = stat('Since start');
+		let sel = lib.load('link', 'net'), items = [], prev = null, wan = null, wifi = {}, top = 1e9, shown = '';
+
+		const mark = () => Array.from(links.children).forEach((b, n) =>
+			b.setAttribute('aria-pressed', items[n]?.id == sel ? 'true' : 'false'));
+
+		const slow = async () => {
+			const [ ifaces, w ] = await Promise.all([ safe(callIfaces(), []), safe(callWireless(), {}) ]);
+
+			wan = findWan(ifaces);
+			wifi = w;
+		};
+		const sample = async () => {
+			const devs = await safe(callDevices(), null), t = now();
+
+			if (!devs)
+				return;
+
+			if (!wan && !items.length)
+				await slow();
+
+			const aps = accessPoints(wifi).filter((a) => devs[a.dev]), parents = Object.values(devs).map((d) => d.parent);
+			const speed = devs[wan?.l3_device]?.link?.speed;
+
+			top = (speed > 0 ? speed : 1000) * 1e6;
+			items = [
+				...(wan && devs[wan.l3_device] ? [ { id: 'net', name: 'Internet', dev: wan.l3_device, wan: true } ] : []),
+				...aps.map((a) => ({ id: a.dev, name: a.ssid, dev: a.dev })),
+				...Object.values(devs).filter((d) => !d.wireless && d.master && d.link?.carrier && d.name != wan?.l3_device && !parents.includes(d.name))
+					.sort((a, b) => L.naturalCompare(a.name, b.name)).map((d) => ({ id: d.name, name: d.name.replace(/^lan(\d+)$/, 'LAN $1'), dev: d.name })),
+				...Object.values(devs).filter((d) => d.devtype == 'bridge').map((d) => ({ id: d.name, name: 'All of ' + d.name, dev: d.name }))
+			];
+
+			if (!items.some((i) => i.id == sel))
+				sel = items[0]?.id;
+
+			const dt = prev ? t - prev.t : 0;
+
+			if (prev && dt > .2)
+				for (const i of items)
+					if (prev.devs[i.dev]?.stats)
+						lib.push(hists[i.id] ||= [], Object.assign({ t }, flow(prev.devs[i.dev].stats, devs[i.dev].stats, dt, i.wan)), 60);
+
+			if (!prev || dt > .2)
+				prev = { t, devs };
+
+			const f = lib.bits(top).f;
+
+			/* rebuilt only when a link comes or goes, so a click is never lost */
+			const ids = items.map((i) => i.id).join();
+
+			if (ids != shown) {
+				shown = ids;
+				links.replaceChildren(...items.map((i) => row(i.name, [ [ 0, i.wan ? lib.UP : lib.DOWN ] ], '', () => {
+					sel = i.id;
+					lib.store('link', sel);
+					mark();
+				})));
+			}
+
+			items.forEach((i, n) => {
+				const h = hists[i.id]?.slice(-1)[0] || { rx: 0, tx: 0 }, el = links.children[n];
+
+				el.querySelector('i').style.width = (f(Math.max(h.rx, h.tx)) * 100).toFixed(1) + '%';
+				el.querySelector('em').textContent = '↓ %s  ↑ %s'.format(lib.rate(h.rx), lib.rate(h.tx));
+			});
+			mark();
+
+			const it = items.find((i) => i.id == sel), h = hists[sel] || [], last = h[h.length - 1], s = devs[it?.dev]?.stats;
+
+			if (last) {
+				const px = Math.max(...h.map((x) => x.rx)), pu = Math.max(...h.map((x) => x.tx));
+
+				down.set(lib.rate(last.rx), it.name, f(last.rx) * 100, lib.DOWN);
+				up.set(lib.rate(last.tx), it.name, f(last.tx) * 100, lib.UP);
+				peak.set(lib.rate(Math.max(px, pu)), '↓ %s  ↑ %s'.format(lib.rate(px), lib.rate(pu)), f(Math.max(px, pu)) * 100, '167,139,250');
+			}
+
+			if (s) {
+				const a = it.wan ? s.rx_bytes : s.tx_bytes, b = it.wan ? s.tx_bytes : s.rx_bytes;
+				sum.set('%1024.1mB'.format(a + b), '↓ %1024.1mB  ↑ %1024.1mB'.format(a, b), a / ((a + b) || 1) * 100, lib.DOWN);
+			}
+		};
+
+		return {
+			title: 'Live traffic', window: 60,
+			cards: [ down, up, peak, sum ],
+			scale: () => lib.bits(top),
+			lanes: () => [ { key: 'rx', rgb: lib.DOWN, label: (items.find((i) => i.id == sel)?.name || '') + ' ↓', hist: hists[sel] || [] }, { key: 'tx', rgb: lib.UP, label: '↑', hist: hists[sel] || [] } ],
+			format: (v) => lib.rate(v),
+			below: [ card('Every link', [ E('span', { 'class': 'ae-tag' }, [ 'click one to graph it' ]) ], [ links ]) ],
+			every: [ [ sample, 1 ], [ slow, 10 ] ]
+		};
+	},
+
+	wireless() {
+		const hists = {}, air = {}, color = {}, cards = E('div', { 'class': 'ae-cards' }), list = E('div', { 'class': 'ae-scroll' });
+		const advice = E('div', { 'class': 'ae-advice' }), seen = {}, radar = E('span');
+		let aps = [], names = {}, prev = null, scanning = false, scanned = 0;
+
+		/* 5 GHz channels 52 to 144 are shared with radar in most countries */
+		const showRadar = () => {
+			const ap = aps.find((x) => x.band == '5g'), w = +(ap?.htmode || '').replace(/\D/g, '') || 20;
+			const ch = +ap?.channel || 0, first = w >= 160 ? (ch < 68 ? 36 : 100) : ch, on = (ch >= 52 && ch <= 144) || (w >= 160 && first == 36);
+
+			radar.textContent = !ch ? '' : on ? ' You are using them now (channel %d, %d MHz wide).'.format(ch, w) : ' You are not using them now.';
+		};
+		const showAdvice = () => showRadar() || advice.replaceChildren(...aps.filter((ap, i) => aps.findIndex((x) => x.band == ap.band) == i).map((ap) => {
+			const band = lib.BANDS[ap.band] || ap.ssid, color = rgb(lib.BAND_RGB[ap.band] || lib.DOWN), pct = air[ap.dev]?.pct;
+			const tile = (big, verdict, why, extra) => E('div', {}, [
+				E('div', { 'class': 'ae-sub' }, [ band + ', now on ' + ap.channel ]),
+				E('div', { 'class': 'ae-pick' }, [ E('b', { 'style': color }, [ big ]), E('span', {}, [ E('strong', {}, [ verdict ]), E('br'), why ]) ]),
+				...extra
+			]);
+
+			if (ap.band != '2g') {
+				if (pct == null)
+					return tile('…', 'Measuring', 'Watching how busy this channel is.', []);
+
+				return tile(String(ap.channel), pct < 30 ? 'Stay on %s'.format(ap.channel) : pct < 60 ? 'Fine for now' : 'Worth trying another',
+					'The air here is %d%% busy.'.format(pct), []);
+			}
+
+			const nets = Object.values(seen);
+
+			if (!scanned)
+				return tile('…', 'Scanning', 'Listening for neighbouring networks.', []);
+
+			const marks = scoreChannels(nets), best = marks.slice().sort((a, b) => b.score - a.score)[0];
+			const mine = marks.find((m) => m.ch == ap.channel), move = !mine || best.score - mine.score >= 2;
+			const pick = move ? best : mine;
+
+			return tile(String(pick.ch), move ? 'Try channel %d'.format(pick.ch) : 'Stay on %d'.format(pick.ch),
+				!mine ? 'Channel %s overlaps its neighbours. 1, 6 and 11 do not.'.format(ap.channel)
+					: move ? 'It scores %s against %s for where you are.'.format(best.score.toFixed(1), mine.score.toFixed(1))
+					: best == mine ? 'It is the clearest of the three.' : 'Channel %d is only slightly clearer, not worth a move.'.format(best.ch),
+				[ E('div', { 'class': 'ae-rows' }, marks.map((m) => row('Channel %d%s'.format(m.ch, m.ch == ap.channel ? ' (now)' : ''),
+					[ [ m.score * 10, m == pick ? lib.UP : '100,116,139' ] ], '%s / 10 • %d network%s'.format(m.score.toFixed(1), m.count, m.count == 1 ? '' : 's')))) ]);
+		}));
+
+		/* looks at the other channels for a second or two, so not often */
+		const scan = async () => {
+			const ap = aps.find((x) => x.band == '2g');
+
+			if (!ap || scanning || document.hidden)
+				return;
+
+			scanning = true;
+
+			const found = await safe(callScan(ap.dev), []), t = now();
+			const own = [ ...Object.keys(prev?.st || {}), ...Object.keys(names) ].map((m) => m.slice(-8));
+
+			for (const n of found) {
+				const id = n.bssid.toLowerCase(), old = seen[id], side = n.ht_operation?.secondary_channel_offset;
+
+				/* hotspots of our own devices follow our channel: not neighbours */
+				if (n.mhz > 2500 || own.includes(id.slice(-8)))
+					continue;
+
+				seen[id] = {
+					signal: old ? (old.signal + n.signal) / 2 : n.signal, t,
+					lo: n.mhz - (side == 'below' ? 30 : 10), hi: n.mhz + (side == 'above' ? 30 : 10)
+				};
+			}
+
+			for (const id in seen)
+				if (t - seen[id].t > 400)
+					delete seen[id];
+
+			scanned ||= found.length ? t : 0;
+			scanning = false;
+			showAdvice();
+		};
+
+		const slow = async () => {
+			const [ wifi, hints ] = await Promise.all([ safe(callWireless(), {}), safe(callHints(), {}) ]);
+
+			aps = accessPoints(wifi);
+
+			for (const mac in hints)
+				names[mac.toLowerCase()] = (hints[mac].name || '').replace(/\..*$/, '') || hints[mac].ipaddrs?.[0];
+
+			await Promise.all(aps.map(async (ap) => {
+				const c = (await safe(callSurvey(ap.dev), [])).find((x) => x.mhz == ap.mhz), old = air[ap.dev];
+
+				if (c?.active_time)
+					air[ap.dev] = {
+						a: c.active_time, b: c.busy_time,
+						pct: old && c.active_time > old.a ? Math.max(0, Math.min(100, 100 * (c.busy_time - old.b) / (c.active_time - old.a))) : old?.pct
+					};
+			}));
+			showAdvice();
+		};
+		const sample = async () => {
+			if (!aps.length)
+				await slow();
+
+			const got = await Promise.all(aps.map((ap) => safe(callAssoc(ap.dev), []))), t = now(), cur = {}, rows = [];
+
+			aps.forEach((ap, i) => got[i].forEach((st) => {
+				const mac = st.mac.toLowerCase(), old = prev?.st[mac], dt = prev ? t - prev.t : 0;
+
+				cur[mac] = st;
+				color[mac] ||= lib.PALETTE[Object.keys(color).length % 8];
+				lib.push(hists[mac] ||= [], { t, v: st.signal }, 60);
+
+				const r = old && dt > .2 ? [ st.tx.bytes - old.tx.bytes, st.rx.bytes - old.rx.bytes ].map((b) => lib.rate(Math.max(0, b) * 8 / dt)) : [ '–', '–' ];
+
+				rows.push([
+					E('span', { 'style': rgb(color[mac]) }, [ names[mac] || st.mac ]), ap.ssid,
+					E('span', { 'style': 'color:' + lib.signal(st.signal) }, [ '%d dBm, %s'.format(st.signal, st.signal >= -60 ? 'strong' : st.signal >= -70 ? 'fair' : 'weak') ]),
+					st.noise ? '%d dB'.format(st.signal - st.noise) : '–',
+					'↓ %d / ↑ %d Mbit/s'.format((st.tx.rate || 0) / 1000, (st.rx.rate || 0) / 1000),
+					'↓ %s  ↑ %s'.format(r[0], r[1])
+				]);
+			}));
+
+			for (const mac in hists)
+				if (!cur[mac] && hists[mac].slice(-1)[0].t < t - 5)
+					delete hists[mac];
+
+			prev = { t, st: cur };
+			list.replaceChildren(table([ 'Device', 'Network', 'Signal', 'Above noise', 'Link rate', 'Traffic now' ], rows, 'No devices on Wi-Fi'));
+			cards.replaceChildren(...aps.flatMap((ap, i) => {
+				const a = stat(lib.BANDS[ap.band] || ap.ssid), b = stat((lib.BANDS[ap.band] || ap.ssid) + ' airtime'), pct = air[ap.dev]?.pct;
+
+				a.set('%d device%s'.format(got[i].length, got[i].length == 1 ? '' : 's'), 'ch %s • %s MHz • %s'.format(ap.channel || '?', (ap.htmode || '').replace(/\D/g, '') || '20', ap.ssid), 100, lib.BAND_RGB[ap.band]);
+				b.set(pct == null ? '–' : pct.toFixed(0) + '% busy', pct == null ? 'measuring' : pct < 30 ? 'clear' : pct < 60 ? 'moderate, neighbours count too' : 'crowded, neighbours count too', pct,
+					pct < 30 ? lib.UP : pct < 60 ? '251,191,36' : '251,113,133');
+
+				return [ a.node, b.node ];
+			}));
+		};
+
+		return {
+			title: 'Signal of each device', window: 60, top: cards,
+			extra: () => help('About signal and airtime', [
+				[ 'Signal', 'Closer to zero is stronger. Above -60 dBm is strong, -60 to -70 is fair, and below -70 a device may slow down or drop.' ],
+				[ 'Above noise', 'How far the signal stands out from the background. 25 dB or more is comfortable.' ],
+				[ 'Airtime', 'How much of the time the channel is in use by anyone, neighbours included. Wi-Fi takes turns, so a busy channel is slow even with a strong signal.' ]
+			]),
+			scale: () => lib.linear(-90, -30, [ [ -80, '-80' ], [ -70, '-70' ], [ -60, '-60' ], [ -50, '-50' ], [ -40, '-40' ] ]),
+			/* strongest at the back, so a weak one in front hides nothing */
+			lanes: () => Object.keys(hists).sort((a, b) => hists[b].slice(-1)[0].v - hists[a].slice(-1)[0].v).slice(0, 8)
+				.map((m) => ({ key: 'v', rgb: color[m], label: names[m] || m, hist: hists[m] })),
+			format: (v) => v.toFixed(0) + ' dBm',
+			below: [
+				card('Suggested channel', [
+					E('a', { 'href': L.url('admin/network/wireless') }, [ 'change it ›' ]),
+					E('button', { 'type': 'button', 'class': 'ae-motion', 'click': scan }, [ 'Scan again' ]),
+					help('About suggested channels', [
+						[ '2.4 GHz', 'Scored from the networks heard nearby: fewer and weaker ones score higher. Only 1, 6 and 11 are offered because they do not overlap. A move is suggested only when it is clearly better.' ],
+						[ '5 GHz', 'Judged on how busy your current channel is. The radio may refuse to look at other channels while it is in use, so they cannot be compared from here.' ],
+						[ 'Radar (DFS) channels, 5 GHz only', [ 'Channels 52 to 144 are shared with weather and military radar. The router must listen for at least a minute before using one, and must leave at once if it hears radar, so Wi-Fi can drop briefly. In return they are often the quietest.', radar ] ],
+						[ 'Your own gadgets', 'Hotspots from devices on your Wi-Fi, such as a Roku, follow your channel and are not counted.' ]
+					])
+				], [ advice ]),
+				card('Devices', [], [ list ])
+			],
+			every: [ [ scan, 120 ], [ sample, 1 ], [ slow, 5 ] ]
+		};
+	},
+
+	connections() {
+		const hist = [], busy = E('div', { 'class': 'ae-rows' }), list = E('div', { 'class': 'ae-scroll' });
+		const all = stat(_('Active Connections')), tcp = stat('TCP'), udp = stat('UDP'), other = stat('Other');
+		const find = E('input', { 'type': 'text', 'placeholder': 'Filter by address, name or port', 'aria-label': 'Filter connections', 'input': () => show() });
+		const names = {}, dns = {};
+		let conns = [], wantNames = false, asking = false;
+
+		const nameOf = (ip) => names[ip] || (wantNames && dns[ip]) || ip;
+		const show = () => {
+			const words = find.value.toLowerCase().split(/\s+/).filter((w) => w);
+			const rows = conns.map((c) => [
+				'%s %s'.format((c.layer4 || '?').toUpperCase(), c.layer3 == 'ipv6' ? 'v6' : 'v4'),
+				nameOf(c.src) + (c.sport ? ' : ' + c.sport : ''), nameOf(c.dst) + (c.dport ? ' : ' + c.dport : ''),
+				'%1024.1mB'.format(c.bytes || 0), c
+			]).filter((r) => words.every((w) => (r.slice(0, 3).join(' ') + ' ' + r[4].src + ' ' + r[4].dst).toLowerCase().includes(w)));
+
+			list.replaceChildren(table([ 'Type', 'From', 'To', 'Moved' ], rows.slice(0, 100).map((r) => r.slice(0, 4)), 'Nothing matches'),
+				E('div', { 'class': 'ae-sub' }, [ rows.length > 100 ? 'Showing the 100 largest of %d'.format(rows.length) : '%d connections'.format(rows.length) ]));
+		};
+		const lookup = async () => {
+			if (!wantNames || asking)
+				return;
+
+			const todo = [ ...new Set(conns.slice(0, 100).flatMap((c) => [ c.src, c.dst ])) ].filter((ip) => !names[ip] && !(ip in dns)).slice(0, 100);
+
+			if (!todo.length)
+				return;
+
+			asking = true;
+
+			const got = await safe(callLookup(todo, 4000, 100), {});
+
+			todo.forEach((ip) => { dns[ip] = got[ip] || null; });
+			asking = false;
+			show();
+		};
+		const slow = async () => {
+			const hints = await safe(callHints(), {});
+
+			for (const mac in hints)
+				for (const ip of [ ...(hints[mac].ipaddrs || []), ...(hints[mac].ip6addrs || []) ])
+					if (hints[mac].name)
+						names[ip] = hints[mac].name.replace(/\..*$/, '');
+		};
+		const sample = async () => {
+			const [ got, count, max ] = await Promise.all([
+				safe(callConntrack(), []), safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'), ''), safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'), '')
+			]);
+			const n = { tcp: 0, udp: 0, other: 0 }, per = {};
+
+			conns = got.sort((a, b) => b.bytes - a.bytes);
+
+			for (const c of conns) {
+				n[c.layer4 == 'tcp' || c.layer4 == 'udp' ? c.layer4 : 'other']++;
+				per[nameOf(c.src)] = (per[nameOf(c.src)] || 0) + 1;
+			}
+
+			lib.push(hist, Object.assign({ t: now() }, n), 90);
+			all.set((+count || conns.length).toLocaleString(), +max ? 'limit ' + (+max).toLocaleString() : '', +max ? count / max * 100 : 0, '167,139,250');
+			tcp.set(String(n.tcp), 'web, downloads, apps', n.tcp / (conns.length || 1) * 100, lib.DOWN);
+			udp.set(String(n.udp), 'video calls, streaming, DNS', n.udp / (conns.length || 1) * 100, lib.UP);
+			other.set(String(n.other), 'ping and the rest', n.other / (conns.length || 1) * 100, '251,191,36');
+
+			const best = Object.entries(per).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+			busy.replaceChildren(...best.map(([ who, c ]) => row(who, [ [ c / best[0][1] * 100, '167,139,250' ] ], String(c))));
+			show();
+			lookup();
+		};
+
+		return {
+			title: 'Open connections', window: 90, lag: 3.6,
+			cards: [ all, tcp, udp, other ],
+			scale: () => lib.counts(9999),
+			lanes: () => [ { key: 'tcp', rgb: lib.DOWN, label: 'TCP', hist }, { key: 'udp', rgb: lib.UP, label: 'UDP', hist }, { key: 'other', rgb: '251,191,36', label: 'Other', hist } ],
+			format: (v) => v.toFixed(0),
+			below: [
+				card('Most connections', [ E('span', { 'class': 'ae-tag' }, [ 'who opened them' ]) ], [ busy ]),
+				card('All connections', [ E('span', { 'class': 'ae-tools' }, [ find, lib.choice([ [ 'ip', 'Addresses' ], [ 'dns', 'Names' ] ], 'ip', (id) => {
+					wantNames = (id == 'dns');
+					show();
+					lookup();
+				}) ]) ], [ list ])
+			],
+			every: [ [ sample, 3 ], [ slow, 30 ] ]
+		};
+	},
+
+	temperature() {
+		const hists = {}, range = {};
+		let sensors = [], wifi = null, order = [];
+
+		const sample = async () => {
+			wifi ||= await safe(callWireless(), {});
+			sensors = (await safe(callSensors(), [])).map((s) => Object.assign(s, { name: lib.sensorName(s, wifi) }));
+
+			for (const s of sensors) {
+				const r = range[s.id] ||= [ s.temp, s.temp ];
+
+				r[0] = Math.min(r[0], s.temp);
+				r[1] = Math.max(r[1], s.temp);
+				lib.push(hists[s.id] ||= [], { t: now(), v: s.temp }, 180);
+			}
+
+			/* hottest at the back, decided once so ribbons never trade places */
+			if (order.length != sensors.length)
+				order = sensors.slice().sort((a, b) => b.temp - a.temp).map((s) => s.id);
+		};
+		const short = (c) => lib.temp(c).replace(/ .*$/, '°');
+
+		return {
+			title: 'Temperatures, last 3 minutes', window: 180, lag: 2.6, margin: 258,
+			extra: (redraw) => lib.unitSwitch(redraw),
+			scale: () => lib.linear(25, 100, lib.fahrenheit()
+				? [ 100, 125, 150, 175, 200 ].map((f) => [ (f - 32) / 1.8, f + '°' ])
+				: [ 40, 60, 80, 100 ].map((c) => [ c, c + '°' ])),
+			lanes: () => order.slice(0, 8).map((id) => sensors.find((s) => s.id == id)).filter((s) => s).map((s) => ({
+				key: 'v', label: s.name, hist: hists[s.id], heat: (c) => lib.heat(c),
+				tag: (v) => [ s.name, lib.temp(v), 'low %s  high %s'.format(short(range[s.id][0]), short(range[s.id][1])) ]
+			})),
+			/* on a phone the tags move above the graph */
+			format: (v, l) => l.tag(v).slice(1).join('  '),
+			below: [],
+			every: [ [ sample, 2 ] ]
+		};
+	}
+};
+
+return view.extend({
+	__init__() {
+		const name = L.env.dispatchpath[3] || 'load';
+
+		if (/\/aether$/.test(L.env.media) && pages[name]) {
+			this.page = pages[name]();
+			return this.super('__init__', []);
+		}
+
+		return L.require('view.status.' + name).catch((err) => L.error(err));
+	},
+
+	render() {
+		const p = this.page, big = canvas(p.title), legend = E('div', { 'class': 'ae-legend' });
+		let motion = lib.load('motion', 'on') != 'off', read = 0;
+
+		const pause = E('button', {
+			'type': 'button', 'class': 'ae-motion',
+			'click': () => {
+				motion = !motion;
+				lib.store('motion', motion ? 'on' : 'off');
+				pause.textContent = motion ? 'Pause' : 'Play';
+			}
+		}, [ motion ? 'Pause' : 'Play' ]);
+
+		const draw = () => {
+			const t = now() - (motion ? (p.lag || 1.25) : 0), lanes = p.lanes();
+
+			const wide = big.clientWidth >= 620;
+
+			lib.stream(big, lanes, t, { scale: p.scale(), motion, window: p.window, margin: wide ? p.margin : 0 });
+
+			if (!motion || Math.abs(t - read) > .1) {
+				read = t;
+				legend.replaceChildren(...((wide && p.margin) ? [] : lanes.filter((l) => l.hist.length).map((l) => {
+					const v = lib.at(l.key, t, (x) => x, l.hist);
+
+					return E('span', { 'style': rgb(l.heat ? l.heat(v) : l.rgb) }, [ l.label + ' ' + p.format(v, l) ]);
+				})));
+			}
+		};
+		const frame = () => {
+			requestAnimationFrame(frame);
+
+			if (motion)
+				draw();
+		};
+
+		/* LuCI's poller may not call a slow task until its interval comes
+		 * round, so start every page with one full read */
+		p.every.slice().reverse().reduce((q, [ fn ]) => q.then(fn), Promise.resolve()).catch((err) => console.error('aether', err));
+
+		for (const [ fn, seconds ] of p.every)
+			poll.add(() => fn().then(() => { if (!motion) draw(); }), seconds);
+
+		requestAnimationFrame(frame);
+
+		const stream = card(p.title, [ ...(p.extra ? [ p.extra(draw) ] : []), pause ], [ legend, box(big) ]);
+
+		return E('div', { 'class': 'ae-rt' }, [
+			...(p.top ? [ p.top ] : p.cards ? [ E('div', { 'class': 'ae-cards' }, p.cards.map((c) => c.node)) ] : []),
+			stream,
+			...p.below
+		]);
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
+});

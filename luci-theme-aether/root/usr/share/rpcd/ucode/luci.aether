@@ -1,0 +1,77 @@
+'use strict';
+
+/* Which device sits behind which bridge port, for the Aether network map.
+ * Read-only: one dump of the bridge table and one of the IPv4 neighbours. */
+
+import * as rtnl from 'rtnl';
+import { basename, glob, readfile } from 'fs';
+
+const c = rtnl.const;
+
+const methods = {
+	hosts: {
+		call: function() {
+			const fdb = rtnl.request(c.RTM_GETNEIGH, c.NLM_F_DUMP, { family: c.AF_BRIDGE }) ?? [];
+			const arp = rtnl.request(c.RTM_GETNEIGH, c.NLM_F_DUMP, { family: c.AF_INET }) ?? [];
+			const hosts = {}, ips = {};
+
+			for (let n in arp)
+				if (n.lladdr && n.dst && !(n.state & (c.NUD_FAILED | c.NUD_NOARP)))
+					ips[n.lladdr] ??= n.dst;
+
+			for (let e in fdb)
+				if (e.master && e.lladdr && !(e.state & c.NUD_PERMANENT))
+					hosts[e.lladdr] = {
+						dev: e.dev,
+						ip: ips[e.lladdr],
+						idle: int((e.cacheinfo?.updated ?? 0) / 100)
+					};
+
+			return { hosts };
+		}
+	},
+
+	/* every hwmon sensor, with the network port it belongs to where the
+	 * device tree ties the two together */
+	sensors: {
+		call: function() {
+			const text = (p) => trim(readfile(p) ?? ''), ports = {}, sensors = [];
+			let board = {};
+
+			try { board = json(readfile('/etc/board.json')); }
+			catch (e) { /* no board file: ports are named by interface */ }
+
+			for (let p in glob('/sys/class/net/*/of_node/phy-handle'))
+				ports[hexenc(readfile(p) ?? '')] = split(p, '/')[4];
+
+			for (let h in glob('/sys/class/hwmon/hwmon*')) {
+				const tech = text(h + '/name'), node = readfile(h + '/device/of_node/phandle');
+				const net = node ? ports[hexenc(node)] : null;
+				let trip = 0;
+
+				for (let p in glob(h + '/device/trip_point_*_type'))
+					if (text(p) == 'critical')
+						trip = +text(replace(p, /_type$/, '_temp'));
+
+				for (let f in glob(h + '/temp*_input')) {
+					const temp = +text(f), stem = replace(f, /_input$/, '');
+
+					if (text(f) == '' || temp < -40000 || temp > 200000)
+						continue;
+
+					push(sensors, {
+						id: basename(h) + '/' + basename(stem),
+						tech: text(stem + '_label') || tech,
+						net, wan: !!net && net == board?.network?.wan?.device,
+						temp: temp / 1000.0,
+						limit: (+text(stem + '_crit') || +text(stem + '_max') || trip) / 1000.0
+					});
+				}
+			}
+
+			return { sensors };
+		}
+	}
+};
+
+return { 'luci.aether': methods };
