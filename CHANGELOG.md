@@ -3,6 +3,13 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.0
+
+- Overview tiles can be moved and hidden. The Edit layout button in the top bar
+  turns it on: drag a tile by its name, or use its arrows. Rows fill the page
+  in any order. Each browser keeps its own layout, and Reset brings back the
+  default.
+
 ## 0.5.3
 
 - Network map: a device's details now link to LuCI's DHCP page, where it can be

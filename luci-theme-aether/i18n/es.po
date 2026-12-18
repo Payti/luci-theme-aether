@@ -144,8 +144,14 @@ msgstr "Descartar"
 msgid "Do what"
 msgstr "Qué hacer"
 
+msgid "Done"
+msgstr "Listo"
+
 msgid "Download now"
 msgstr "Descarga ahora"
+
+msgid "Drag a tile by its name to move it. The layout is kept in this browser."
+msgstr "Arrastre una tarjeta por su nombre para moverla. El diseño se guarda en este navegador."
 
 msgid "Drive"
 msgstr "Disco"
@@ -155,6 +161,9 @@ msgstr "Descartados"
 
 msgid "Edit as text (crontab)"
 msgstr "Editar como texto (crontab)"
+
+msgid "Edit layout"
+msgstr "Editar diseño"
 
 msgid "Errors"
 msgstr "Errores"
@@ -197,6 +206,9 @@ msgstr "Filtrar conexiones"
 
 msgid "Fine for now"
 msgstr "Bien por ahora"
+
+msgid "Hide %s"
+msgstr "Ocultar %s"
 
 msgid "Hotspots from devices on your Wi-Fi, such as a Roku, follow your channel and are not counted."
 msgstr "Los puntos de acceso de dispositivos conectados a su Wi-Fi, como un Roku, siguen su canal y no se cuentan."
@@ -281,6 +293,12 @@ msgstr "Los minutos van de 0 a 59."
 
 msgid "Most connections"
 msgstr "Más conexiones"
+
+msgid "Move %s earlier"
+msgstr "Mover %s hacia atrás"
+
+msgid "Move %s later"
+msgstr "Mover %s hacia delante"
 
 msgid "Moved"
 msgstr "Transferido"
@@ -413,6 +431,9 @@ msgstr "Enviado"
 
 msgid "Service"
 msgstr "Servicio"
+
+msgid "Show %s"
+msgstr "Mostrar %s"
 
 msgid "Showing the 100 largest of %d"
 msgstr "Se muestran las 100 mayores de %d"

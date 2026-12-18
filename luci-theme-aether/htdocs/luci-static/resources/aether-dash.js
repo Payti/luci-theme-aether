@@ -4,6 +4,7 @@
 'require poll';
 'require rpc';
 'require aether-lib as lib';
+'require aether-tiles as tiles';
 
 /* Aether theme: live header for Status -> Overview.
  * Everything shown is read from the router; nothing here writes. */
@@ -169,49 +170,57 @@ return baseclass.extend({
 			}
 		}, [ this.motion ? _('Pause') : _('Play') ]);
 
-		const root = E('div', { 'class': 'ae-dash' }, [
-			E('div', { 'class': 'ae-cards' }, [ this.cpu.node, this.mem.node, this.conn.node, this.cli.node ]),
-			E('div', { 'class': 'ae-wide' }, [
-				E('div', { 'class': 'ae-card' }, [
-					E('div', { 'class': 'ae-label' }, [
-						E('span', {}, [ _('Ports') ]),
-						E('a', { 'href': L.url('admin/status/realtime/bandwidth') }, [ _('live graphs ›') ])
-					]),
-					this.portBox
+		const tile = (...nodes) => E('div', { 'class': 'ae-card' }, nodes);
+
+		this.tiles = tiles;
+
+		const root = E('div', { 'class': 'ae-dash' }, [ tiles.create([
+			{ id: 'cpu', name: 'CPU', size: 6, node: this.cpu.node },
+			{ id: 'memory', name: _('Memory'), size: 6, node: this.mem.node },
+			{ id: 'connections', name: _('Active Connections'), size: 6, node: this.conn.node },
+			{ id: 'clients', name: _('Clients'), size: 6, node: this.cli.node },
+			{ id: 'ports', name: _('Ports'), size: 15, node: tile(
+				E('div', { 'class': 'ae-label' }, [
+					E('span', {}, [ _('Ports') ]),
+					E('a', { 'href': L.url('admin/status/realtime/bandwidth') }, [ _('live graphs ›') ])
 				]),
-				E('div', { 'class': 'ae-card' }, [
-					E('div', { 'class': 'ae-label' }, [ E('span', {}, [ _('Wi-Fi signal') ]), E('span', { 'class': 'ae-tag' }, [ _('closer = stronger') ]) ]),
-					E('div', { 'class': 'ae-gauge', 'style': 'position:relative;min-height:190px' }, [ this.wifi ]),
-					this.bands
-				])
-			]),
-			E('div', { 'class': 'ae-net' }, [
-				E('div', { 'class': 'ae-card' }, [
-					E('div', { 'class': 'ae-label' }, [
-						E('span', {}, [ _('Network map') ]),
-						E('span', { 'class': 'ae-tag' }, [ _('click anything to inspect it') ]),
-						motion
-					]),
-					this.topo
+				this.portBox
+			) },
+			{ id: 'wifi', name: _('Wi-Fi signal'), size: 9, node: tile(
+				E('div', { 'class': 'ae-label' }, [ E('span', {}, [ _('Wi-Fi signal') ]), E('span', { 'class': 'ae-tag' }, [ _('closer = stronger') ]) ]),
+				E('div', { 'class': 'ae-gauge', 'style': 'position:relative;min-height:190px' }, [ this.wifi ]),
+				this.bands
+			) },
+			{ id: 'map', name: _('Network map'), size: 17, node: tile(
+				E('div', { 'class': 'ae-label' }, [
+					E('span', {}, [ _('Network map') ]),
+					E('span', { 'class': 'ae-tag' }, [ _('click anything to inspect it') ]),
+					motion
 				]),
-				E('div', { 'class': 'ae-card' }, [
-					E('div', { 'class': 'ae-follow' }, [
-						this.head,
-						E('div', { 'class': 'ae-speed', 'style': 'position:relative;height:218px' }, [ this.gauge, this.legend ]),
-						this.info,
-						this.miniBox
-					])
+				this.topo
+			) },
+			{ id: 'internet', name: _('Internet'), size: 7, node: tile(
+				E('div', { 'class': 'ae-follow' }, [
+					this.head,
+					E('div', { 'class': 'ae-speed', 'style': 'position:relative;height:218px' }, [ this.gauge, this.legend ]),
+					this.info,
+					this.miniBox
 				])
-			]),
-			this.tempCard = E('div', { 'class': 'ae-card ae-tempcard', 'hidden': '' }, [
+			) },
+			{ id: 'temps', name: _('Temperatures'), size: 12, node: tile(
 				E('div', { 'class': 'ae-label' }, [
 					E('span', {}, [ _('Temperatures') ]),
 					E('a', { 'href': L.url('admin/status/realtime/temperature') }, [ _('history ›') ]),
 					lib.unitSwitch(() => this.showTemps())
 				]),
 				this.tempBox
-			])
-		]);
+			) }
+		], () => {
+			this.drawTopo();
+			this.paint();
+		}) ]);
+
+		tiles.setEmpty('temps', true);
 
 		const view = document.querySelector('#view');
 		view.parentNode.insertBefore(root, view);
@@ -822,7 +831,7 @@ return baseclass.extend({
 	showTemps() {
 		const list = this.sensors || [];
 
-		this.tempCard.hidden = !list.length;
+		this.tiles.setEmpty('temps', !list.length);
 		this.tempBox.replaceChildren(...list.map((s) => {
 			const limit = s.limit || 110, rgb = lib.css(lib.heat(s.temp));
 
@@ -970,10 +979,20 @@ return baseclass.extend({
 	drawTopo() {
 		const w = this.topo.clientWidth;
 
-		if (!this.model || !w)
+		if (!this.model)
 			return;
 
 		const list = this.groups();
+
+		/* map hidden: the Internet tile still shows what is picked elsewhere */
+		if (!w) {
+			this.links = [];
+			this.boxes = {};
+			this.topoKey = null;
+			this.inspect(list);
+			return;
+		}
+
 		const key = JSON.stringify([ w, !!this.model.wan, list.map((g) => [ g.id, g.name, g.note, g.total, g.hosts.map((h) => [ h.id, h.name ]) ]) ]);
 
 		/* same picture: only the traffic and signal change */
@@ -1109,7 +1128,7 @@ return baseclass.extend({
 
 	/* details of whatever is selected on the map */
 	inspect(list) {
-		if (!this.boxes?.[this.sel])
+		if (![ 'net', 'gw' ].includes(this.sel) && !list.some((g) => g.id == this.sel || g.hosts.some((h) => h.id == this.sel)))
 			this.sel = 'net';
 
 		for (const id in this.boxes)

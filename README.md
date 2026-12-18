@@ -7,6 +7,8 @@ value shown is read from the router.
 
 ![Switching from dark to light mode](screenshots/aether-light.gif)
 
+![Moving and hiding Overview tiles](screenshots/aether-layout.gif)
+
 <details open>
 <summary>Realtime graphs</summary>
 
@@ -24,6 +26,8 @@ Recorded with demo data. The real pages run smoother than these GIFs.
 
 - **Overview**: summary cards, ports, Wi-Fi signal
   and airtime, a clickable network map, internet speed gauge, temperatures.
+- **Your layout**: the Edit layout button in the top bar lets you move and hide
+  the Overview tiles. Each browser keeps its own layout.
 - **Status > Realtime Graphs**: load, bandwidth, wireless (with a suggested
   2.4 GHz channel), connections and temperature as moving ribbon graphs.
 - **System > Scheduled Tasks**: add, change, pause and remove cron jobs in plain
