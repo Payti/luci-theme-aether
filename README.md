@@ -3,6 +3,21 @@
 Dark sidebar theme for LuCI on OpenWrt 25.12, with live, animated pages. Every
 value shown is read from the router.
 
+![Overview page with live network map, ports, Wi-Fi signal and speed gauge](screenshots/aether-overview.gif)
+
+<details open>
+<summary>Realtime graphs</summary>
+
+![Bandwidth](screenshots/aether-bandwidth.gif)
+
+![Wireless, with the suggested channel](screenshots/aether-wireless.gif)
+
+![Temperature](screenshots/aether-temperature.gif)
+
+</details>
+
+Recorded with demo data. The real pages run smoother than these GIFs.
+
 ## What it changes
 
 - **Overview**: summary cards, ports with link details on hover, Wi-Fi signal
