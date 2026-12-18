@@ -1,0 +1,58 @@
+# Changelog
+
+0.5.0-r2 is the first public release. The earlier versions were development
+builds, all from 17 December 2026.
+
+## 0.5.0-r2
+
+- First public release. Same features as 0.5.0, with the package's maintainer
+  and project links filled in.
+
+## 0.5.0
+
+- Scheduled Tasks helper: add, change, pause and remove cron jobs in plain
+  words, with the crontab still editable as text.
+
+## 0.4.2
+
+- Suggested channel on Realtime Graphs > Wireless.
+- Info notes that explain signal, airtime, channels and radar (DFS).
+
+## 0.4.1
+
+- Temperature page reduced to a single graph with each sensor's name, low and
+  high.
+
+## 0.4.0
+
+- All five Realtime Graphs pages rebuilt as moving ribbon graphs.
+- Celsius/Fahrenheit switch and plain sensor names.
+- Animated ports on the Overview.
+
+## 0.3.1
+
+- Internet details and speed gauge combined into one tile.
+- Wi-Fi signal tile added.
+
+## 0.3.0
+
+- Network map showing each device, with click to inspect.
+- Arc speed gauge.
+
+## 0.2.1
+
+- Fixed file permissions that stopped the stylesheet from loading in 0.2.0.
+
+## 0.2.0
+
+- WAN graph redrawn as ribbons on a fixed scale.
+- Traffic dots also run when the desktop asks for reduced motion, with a Pause
+  button to stop them.
+
+## 0.1.1
+
+- Fixed missing traffic dots and CPU temperature.
+
+## 0.1.0
+
+- First build: every LuCI page restyled, with a live Overview and traffic map.

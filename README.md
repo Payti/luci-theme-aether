@@ -31,6 +31,8 @@ Recorded with demo data. The real pages run smoother than these GIFs.
 Only the Scheduled Tasks page writes anything (`/etc/crontabs/root`), and only
 when you use it. With another theme active, the stock pages load instead.
 
+See the [changelog](CHANGELOG.md) for what each version added.
+
 ## Install
 
 Download the `.apk` from the Releases page, then:
