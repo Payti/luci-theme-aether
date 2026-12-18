@@ -1,6 +1,6 @@
 # luci-theme-aether
 
-Dark sidebar theme for LuCI on OpenWrt 25.12, with live, animated pages. Every
+Sidebar theme for LuCI on OpenWrt 25.12, dark or light, with live, animated pages. Every
 value shown is read from the router.
 
 ![Overview page with live network map, ports, Wi-Fi signal and speed gauge](screenshots/aether-overview.gif)
@@ -26,6 +26,8 @@ Recorded with demo data. The real pages run smoother than these GIFs.
   2.4 GHz channel), connections and temperature as moving ribbon graphs.
 - **System > Scheduled Tasks**: add, change, pause and remove cron jobs in plain
   words. The crontab can still be edited as text.
+- **Dark and light**: switch with the button beside Quick jump. Each browser
+  remembers its own choice, and dark is the default.
 - Every other page is stock LuCI, restyled. Ctrl+K jumps to any page.
 
 Only the Scheduled Tasks page writes anything (`/etc/crontabs/root`), and only
@@ -55,10 +57,17 @@ Needs an OpenWrt 25.12 SDK with the LuCI feed installed. The package lands in
 
     SDK=/path/to/sdk ./build.sh
 
+## Languages
+
+English and Spanish. The theme follows LuCI's language, so Spanish needs LuCI's
+own Spanish pack (`luci-i18n-base-es`). To add a language, copy
+`luci-theme-aether/i18n/es.po` to your language code and translate the `msgstr`
+lines. `build.sh` picks it up.
+
 ## Tested on
 
-GL.iNet Flint 2 (GL-MT6000), OpenWrt 25.12.6. The package is `noarch`, but no
-other router has been tried.
+GL.iNet Flint 2 (GL-MT6000), OpenWrt 25.12.6. A user also runs 0.5.0 on a Linksys
+WRT1900AC v2. The package is `noarch`.
 
 ## License
 

@@ -14,7 +14,7 @@ const LAG = 1.25;        /* the stream runs this far behind, so it can glide bet
 const FLOOR = 4;         /* bottom of the fixed log scale: 10^4 = 10 kbps */
 const MAX_HOSTS = 24;    /* devices drawn on the map */
 const SVG = 'http://www.w3.org/2000/svg';
-const DOWN = '#38bdf8', UP = '#34d399';
+const DOWN = lib.css('cyan'), UP = lib.css('green'), AMBER = lib.css('amber'), ROSE = lib.css('rose');
 
 const callDevices = rpc.declare({ object: 'luci-rpc', method: 'getNetworkDevices', expect: { '': {} } });
 const callWireless = rpc.declare({ object: 'luci-rpc', method: 'getWirelessDevices', expect: { '': {} } });
@@ -68,8 +68,8 @@ function svg(tag, attrs, text) {
 	return el;
 }
 
-const BANDS = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
-const BAND_RGB = { '2g': '251,191,36', '5g': '56,189,248', '6g': '167,139,250' };
+const BANDS = lib.BANDS, BAND_RGB = lib.BAND_RGB;
+
 function clip(s, n) {
 	return s.length > n ? s.substr(0, n - 1) + '…' : s;
 }
@@ -119,7 +119,7 @@ return baseclass.extend({
 		this.cpu = card('CPU');
 		this.mem = card(_('Memory'));
 		this.conn = card(_('Active Connections'));
-		this.cli = card('Clients');
+		this.cli = card(_('Clients'));
 
 		/* canvases are sized inline: they must never take their size from their own content */
 		const readout = (color, arrow) => {
@@ -135,11 +135,11 @@ return baseclass.extend({
 		this.up = readout(UP, '↑');
 		this.legend = E('div', { 'class': 'ae-readout' }, [ this.down.node, this.up.node ]);
 		this.gauge = E('canvas', {
-			'role': 'img', 'aria-label': 'WAN speed',
+			'role': 'img', 'aria-label': _('WAN speed'),
 			'style': 'position:absolute;inset:0;width:100%;height:100%'
 		});
 		this.mini = E('canvas', {
-			'role': 'img', 'aria-label': 'Traffic of the selected item',
+			'role': 'img', 'aria-label': _('Traffic of the selected item'),
 			'style': 'position:absolute;inset:0;width:100%;height:100%'
 		});
 		this.info = E('div', { 'class': 'ae-info' });
@@ -147,7 +147,7 @@ return baseclass.extend({
 		this.miniBox = E('div', { 'class': 'ae-mini', 'style': 'position:relative;height:125px' }, [ this.mini ]);
 		this.bands = E('div', { 'class': 'ae-bands' });
 		this.wifi = E('canvas', {
-			'role': 'img', 'aria-label': 'Wi-Fi devices by signal strength',
+			'role': 'img', 'aria-label': _('Wi-Fi devices by signal strength'),
 			'style': 'position:absolute;inset:0;width:100%;height:100%',
 			'click': (ev) => this.pickSpot(ev)
 		});
@@ -164,22 +164,22 @@ return baseclass.extend({
 			'click': (ev) => {
 				this.motion = !this.motion;
 				writeMotion(this.motion);
-				ev.currentTarget.textContent = this.motion ? 'Pause' : 'Play';
+				ev.currentTarget.textContent = this.motion ? _('Pause') : _('Play');
 			}
-		}, [ this.motion ? 'Pause' : 'Play' ]);
+		}, [ this.motion ? _('Pause') : _('Play') ]);
 
 		const root = E('div', { 'class': 'ae-dash' }, [
 			E('div', { 'class': 'ae-cards' }, [ this.cpu.node, this.mem.node, this.conn.node, this.cli.node ]),
 			E('div', { 'class': 'ae-wide' }, [
 				E('div', { 'class': 'ae-card' }, [
 					E('div', { 'class': 'ae-label' }, [
-						E('span', {}, [ 'Ports' ]),
-						E('a', { 'href': L.url('admin/status/realtime/bandwidth') }, [ 'live graphs ›' ])
+						E('span', {}, [ _('Ports') ]),
+						E('a', { 'href': L.url('admin/status/realtime/bandwidth') }, [ _('live graphs ›') ])
 					]),
 					this.portBox
 				]),
 				E('div', { 'class': 'ae-card' }, [
-					E('div', { 'class': 'ae-label' }, [ E('span', {}, [ 'Wi-Fi signal' ]), E('span', { 'class': 'ae-tag' }, [ 'closer = stronger' ]) ]),
+					E('div', { 'class': 'ae-label' }, [ E('span', {}, [ _('Wi-Fi signal') ]), E('span', { 'class': 'ae-tag' }, [ _('closer = stronger') ]) ]),
 					E('div', { 'class': 'ae-gauge', 'style': 'position:relative;min-height:190px' }, [ this.wifi ]),
 					this.bands
 				])
@@ -187,8 +187,8 @@ return baseclass.extend({
 			E('div', { 'class': 'ae-net' }, [
 				E('div', { 'class': 'ae-card' }, [
 					E('div', { 'class': 'ae-label' }, [
-						E('span', {}, [ 'Network map' ]),
-						E('span', { 'class': 'ae-tag' }, [ 'click anything to inspect it' ]),
+						E('span', {}, [ _('Network map') ]),
+						E('span', { 'class': 'ae-tag' }, [ _('click anything to inspect it') ]),
 						motion
 					]),
 					this.topo
@@ -202,8 +202,8 @@ return baseclass.extend({
 			]),
 			this.tempCard = E('div', { 'class': 'ae-card ae-tempcard', 'hidden': '' }, [
 				E('div', { 'class': 'ae-label' }, [
-					E('span', {}, [ 'Temperatures' ]),
-					E('a', { 'href': L.url('admin/status/realtime/temperature') }, [ 'history ›' ]),
+					E('span', {}, [ _('Temperatures') ]),
+					E('a', { 'href': L.url('admin/status/realtime/temperature') }, [ _('history ›') ]),
 					lib.unitSwitch(() => this.showTemps())
 				]),
 				this.tempBox
@@ -232,6 +232,12 @@ return baseclass.extend({
 			const obs = new MutationObserver(() => { if (tag()) obs.disconnect(); });
 			obs.observe(view, { childList: true });
 		}
+
+		/* canvases hold pixels, so they are redrawn when light and dark swap */
+		document.addEventListener('aether-mode', () => {
+			this.paint();
+			this.showTemps();
+		});
 
 		new ResizeObserver(() => {
 			this.paint();
@@ -336,7 +342,7 @@ return baseclass.extend({
 		for (const r in wifi)
 			for (const i of (wifi[r].interfaces || []))
 				if (i.ifname && devs[i.ifname])
-					aps.push({ mhz: i.iwinfo?.frequency, channel: wifi[r].iwinfo?.channel, htmode: wifi[r].config?.htmode, dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname });
+					aps.push({ radio: r, mhz: i.iwinfo?.frequency, channel: wifi[r].iwinfo?.channel, htmode: wifi[r].config?.htmode, dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname });
 
 		await Promise.all(aps.map((ap) => safe(callAssoc(ap.dev), []).then((l) => { ap.stations = l; })));
 		await Promise.all(aps.map((ap) => safe(callSurvey(ap.dev), []).then((l) => this.measureAir(ap, l))));
@@ -351,16 +357,16 @@ return baseclass.extend({
 			const used = m.total - (m.available ?? (m.free + m.buffered));
 			const pct = used / m.total * 100;
 
-			this.mem.set('%1024.0mB'.format(used), 'of %1024.0mB, cache excluded'.format(m.total), pct.toFixed(0) + '%', pct);
+			this.mem.set('%1024.0mB'.format(used), _('of %1024.0mB, cache excluded').format(m.total), pct.toFixed(0) + '%', pct);
 		}
 
 		if (+max > 0)
-			this.conn.set((+count).toLocaleString(), 'limit ' + (+max).toLocaleString(), (count / max * 100).toFixed(1) + '%', count / max * 100);
+			this.conn.set((+count).toLocaleString(), _('limit %s').format((+max).toLocaleString()), (count / max * 100).toFixed(1) + '%', count / max * 100);
 
 		const wl = aps.reduce((n, ap) => n + ap.stations.length, 0);
 		const ls = (leases.dhcp_leases || []).length;
 
-		this.cli.set(String(wl), 'on Wi-Fi • %d DHCP leases'.format(ls), aps.length ? '%d SSID'.format(aps.length) : '', ls ? wl / Math.max(ls, wl) * 100 : 0);
+		this.cli.set(String(wl), N_(ls, 'on Wi-Fi • %d DHCP lease', 'on Wi-Fi • %d DHCP leases').format(ls), aps.length ? '%d SSID'.format(aps.length) : '', ls ? wl / Math.max(ls, wl) * 100 : 0);
 
 		const known = {};
 
@@ -391,7 +397,7 @@ return baseclass.extend({
 		const f = (lines[0] || '').trim().split(/\s+/).slice(1, 9).map(Number);
 		const cores = Math.max(1, lines.length - 1);
 		const load = Array.isArray(info.load) ? (info.load[0] / 65535).toFixed(2) : '?';
-		const parts = [ 'load ' + load, '%d cores'.format(cores) ];
+		const parts = [ _('load %s').format(load), N_(cores, '%d core', '%d cores').format(cores) ];
 
 		if (+temp > 0) {
 			const c = temp > 1000 ? temp / 1000 : +temp;
@@ -442,7 +448,7 @@ return baseclass.extend({
 	pair(id) {
 		const hist = this.hists[id] || [];
 
-		return [ { key: 'rx', rgb: '56,189,248', label: '↓', hist }, { key: 'tx', rgb: '52,211,153', label: '↑', hist } ];
+		return [ { key: 'rx', rgb: lib.DOWN, label: '↓', hist }, { key: 'tx', rgb: lib.UP, label: '↑', hist } ];
 	},
 
 	/* size a canvas to its box; returns null when there is nothing to draw on */
@@ -468,9 +474,11 @@ return baseclass.extend({
 			g.stroke();
 		};
 
+		const rail = `rgba(${lib.rgb('line')},.1)`, muted = `rgb(${lib.rgb('muted')})`;
+
 		g.lineCap = 'round';
-		arc(R, 1, 13, 'rgba(148,163,184,.1)');
-		arc(R - 20, 1, 8, 'rgba(148,163,184,.1)');
+		arc(R, 1, 13, rail);
+		arc(R - 20, 1, 8, rail);
 
 		g.textAlign = 'center';
 		g.textBaseline = 'middle';
@@ -478,11 +486,11 @@ return baseclass.extend({
 		for (let e = FLOOR; e <= top; e++) {
 			const a = A0 + SPAN * (e - FLOOR) / (top - FLOOR);
 
-			g.fillStyle = '#8a9ab2';
+			g.fillStyle = muted;
 			g.fillText([ '10k', '100k', '1M', '10M', '100M', '1G', '10G' ][e - 4] || '', cx + Math.cos(a) * (R + 26), cy + Math.sin(a) * (R + 17));
 		}
 
-		for (const [ key, rgb, r, lw ] of [ [ 'rx', '56,189,248', R, 13 ], [ 'tx', '52,211,153', R - 20, 8 ] ]) {
+		for (const [ key, rgb, r, lw ] of [ [ 'rx', lib.rgb('cyan'), R, 13 ], [ 'tx', lib.rgb('green'), R - 20, 8 ] ]) {
 			const f = this.at(key, t, (v) => this.level(v, top), hist);
 
 			if (f <= 0)
@@ -518,6 +526,8 @@ return baseclass.extend({
 		const dt = Math.max(0, Math.min(.1, t - (this.wifiAt || t)));
 		const lvl = (hist) => Math.max(this.at('rx', t, (v) => this.level(v, top), hist), this.at('tx', t, (v) => this.level(v, top), hist));
 
+		const text = `rgb(${lib.rgb('text')})`, muted = `rgb(${lib.rgb('muted')})`;
+
 		this.wifiAt = t;
 		this.hits = [];
 		g.textAlign = 'center';
@@ -525,7 +535,7 @@ return baseclass.extend({
 		/* strong, fair and weak zones */
 		let inner = 0;
 
-		for (const [ dbm, rgb ] of [ [ -60, '52,211,153' ], [ -70, '251,191,36' ], [ -85, '251,113,133' ] ]) {
+		for (const [ dbm, rgb ] of [ [ -60, lib.rgb('green') ], [ -70, lib.rgb('amber') ], [ -85, lib.rgb('rose') ] ]) {
 			const o = dist(dbm);
 
 			g.beginPath();
@@ -539,20 +549,20 @@ return baseclass.extend({
 			g.lineWidth = 1;
 			g.strokeStyle = `rgba(${rgb},.28)`;
 			g.stroke();
-			g.fillStyle = '#8a9ab2';
+			g.fillStyle = muted;
 			g.fillText(String(dbm), cx + o - 4, cy + 12);
 			inner = o;
 		}
 
 		if (!aps.length) {
-			g.fillText('No Wi-Fi networks are up', cx, cy - R / 2);
+			g.fillText(_('No Wi-Fi networks are up'), cx, cy - R / 2);
 			return;
 		}
 
 		const slice = Math.PI / aps.length, seen = {};
 
 		aps.forEach((ap, i) => {
-			const a0 = Math.PI + slice * i, rgb = BAND_RGB[ap.band] || BAND_RGB['5g'];
+			const a0 = Math.PI + slice * i, rgb = lib.rgb(BAND_RGB[ap.band] || 'cyan');
 			const busy = lvl(this.hists['dev:' + ap.dev] || []);
 			const phase = this.phases[ap.dev] = (this.phases[ap.dev] || 0) + dt * (.1 + busy * .8);
 
@@ -571,7 +581,7 @@ return baseclass.extend({
 				g.moveTo(cx, cy);
 				g.lineTo(cx + Math.cos(a0) * R, cy + Math.sin(a0) * R);
 				g.lineWidth = 1;
-				g.strokeStyle = 'rgba(148,163,184,.25)';
+				g.strokeStyle = `rgba(${lib.rgb('line')},.25)`;
 				g.stroke();
 			}
 
@@ -589,19 +599,19 @@ return baseclass.extend({
 				seen[mac] = true;
 
 				const x = cx + Math.cos(spot.a) * spot.d, y = cy + Math.sin(spot.a) * spot.d;
-				const color = this.signalColor(st.signal), rad = 4 + lvl(this.hists[mac] || []) * 5;
+				const tone = lib.rgb(lib.signal(st.signal)), rad = 4 + lvl(this.hists[mac] || []) * 5;
 				const glow = g.createRadialGradient(x, y, 0, x, y, rad * 3);
 
-				glow.addColorStop(0, color + 'aa');
-				glow.addColorStop(1, color + '00');
+				glow.addColorStop(0, `rgba(${tone},.67)`);
+				glow.addColorStop(1, `rgba(${tone},0)`);
 				g.fillStyle = glow;
 				g.beginPath(); g.arc(x, y, rad * 3, 0, 7); g.fill();
-				g.fillStyle = color;
+				g.fillStyle = `rgb(${tone})`;
 				g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill();
 
 				if (mac == this.sel) {
 					g.lineWidth = 2;
-					g.strokeStyle = '#fff';
+					g.strokeStyle = text;
 					g.beginPath(); g.arc(x, y, rad + 3, 0, 7); g.stroke();
 				}
 
@@ -609,7 +619,7 @@ return baseclass.extend({
 					const name = clip((known.name || '').replace(/\..*$/, '') || known.ip || mac, 14);
 					const half = g.measureText(name).width / 2;
 
-					g.fillStyle = '#e2e8f0';
+					g.fillStyle = text;
 					g.fillText(name, Math.max(half + 2, Math.min(w - half - 2, x)), Math.max(10, y - rad - 6));
 				}
 
@@ -621,7 +631,7 @@ return baseclass.extend({
 			if (!seen[mac])
 				delete this.spots[mac];
 
-		g.fillStyle = UP;
+		g.fillStyle = `rgb(${lib.rgb('green')})`;
 		g.beginPath(); g.arc(cx, cy, 5, Math.PI, 0); g.fill();
 	},
 
@@ -650,12 +660,12 @@ return baseclass.extend({
 		this.portKey = key;
 		this.ports = list.map((p) => {
 			const up = !!devs[p.device].link?.carrier, speed = devs[p.device].link?.speed || 0;
-			const color = !up ? '#334155' : speed >= 2500 ? DOWN : speed >= 1000 ? UP : '#fbbf24';
+			const color = !up ? 'var(--ae-jack-off)' : speed >= 2500 ? DOWN : speed >= 1000 ? UP : AMBER;
 			const isWan = p.device == wan?.l3_device;
 			const pic = svg('svg', { viewBox: '0 0 80 98', 'aria-hidden': 'true' });
 
-			pic.appendChild(svg('rect', { x: 8, y: 4, width: 64, height: 54, rx: 7, fill: '#0b1322', stroke: color, 'stroke-width': 1.6, 'stroke-opacity': up ? .8 : 1 }));
-			pic.appendChild(svg('path', { d: 'M18 50V24h9v-7h26v7h9v26z', fill: '#03060c', stroke: 'rgba(148,163,184,.3)' }));
+			pic.appendChild(svg('rect', { x: 8, y: 4, width: 64, height: 54, rx: 7, fill: 'var(--ae-node)', stroke: color, 'stroke-width': 1.6, 'stroke-opacity': up ? .8 : 1 }));
+			pic.appendChild(svg('path', { d: 'M18 50V24h9v-7h26v7h9v26z', fill: 'var(--ae-jack)', stroke: 'rgba(var(--ae-line-rgb), .3)' }));
 
 			if (up) {
 				pic.appendChild(svg('path', { d: 'M40 58V96', stroke: color, 'stroke-width': 7, 'stroke-opacity': .3, 'stroke-linecap': 'round' }));
@@ -663,14 +673,14 @@ return baseclass.extend({
 			}
 
 			for (let i = 0; i < 8; i++)
-				pic.appendChild(svg('path', { d: `M${29.5 + i * 3} 25v7`, stroke: up ? '#fde68a' : '#475569', 'stroke-width': 1.3 }));
+				pic.appendChild(svg('path', { d: `M${29.5 + i * 3} 25v7`, stroke: up ? 'var(--ae-pin)' : 'var(--ae-pin-off)', 'stroke-width': 1.3 }));
 
 			pic.appendChild(svg('rect', { x: 13, y: 9, width: 9, height: 5, rx: 1.5, fill: color }));
 
-			const led = pic.appendChild(svg('rect', { x: 58, y: 9, width: 9, height: 5, rx: 1.5, fill: up ? '#fbbf24' : '#334155' }));
+			const led = pic.appendChild(svg('rect', { x: 58, y: 9, width: 9, height: 5, rx: 1.5, fill: up ? AMBER : 'var(--ae-jack-off)' }));
 			const down = pic.appendChild(svg('circle', { cx: 38, r: 2.4, fill: isWan ? UP : DOWN, opacity: 0 }));
 			const back = pic.appendChild(svg('circle', { cx: 42, r: 2.4, fill: isWan ? DOWN : UP, opacity: 0 }));
-			const num = E('small', {}, [ up ? '' : 'no link' ]);
+			const num = E('small', {}, [ up ? '' : _('no link') ]);
 			const tip = E('div', { 'class': 'ae-tip', 'role': 'tooltip' });
 			const name = p.role == 'wan' ? 'WAN' : p.device.replace(/^lan(\d+)$/, 'LAN $1');
 
@@ -707,20 +717,20 @@ return baseclass.extend({
 
 		const s = d.stats || {}, num = (v) => (v || 0).toLocaleString(), size = (v) => '%1024.2mB'.format(v || 0);
 		const nets = this.model.ifaces.filter((i) => i.device && (i.device == device || i.device == d.master)).map((i) => i.interface);
-		const bad = (v) => v > 0 ? 'color:#fbbf24' : '';
+		const bad = (v) => v > 0 ? 'color:' + AMBER : '';
 		const rows = [
-			[ 'Interface', device + (d.master ? ' in ' + d.master : '') ],
-			[ 'Networks', nets.join(', ') || 'none' ],
-			[ 'Link', p.up ? '%s Mbit/s, %s duplex'.format(d.link?.speed > 0 ? d.link.speed : '?', d.link?.duplex || '?') : 'down' ],
+			[ _('Interface'), d.master ? _('%s in %s').format(device, d.master) : device ],
+			[ _('Networks'), nets.join(', ') || _('none') ],
+			[ _('Link'), p.up ? (d.link?.duplex == 'half' ? _('%s Mbit/s, half duplex') : _('%s Mbit/s, full duplex')).format(d.link?.speed > 0 ? d.link.speed : '?') : _('down', 'link') ],
 			[ 'MAC', (d.mac || '').toUpperCase() ],
 			[ 'MTU', d.mtu ],
-			[ 'Received', '%s (%s packets)'.format(size(s.rx_bytes), num(s.rx_packets)) ],
-			[ 'Sent', '%s (%s packets)'.format(size(s.tx_bytes), num(s.tx_packets)) ],
-			[ 'Multicast', num(s.multicast) ],
-			[ 'Errors', '%s in, %s out'.format(num(s.rx_errors), num(s.tx_errors)), bad(s.rx_errors + s.tx_errors) ],
-			[ 'Dropped', '%s in, %s out'.format(num(s.rx_dropped), num(s.tx_dropped)), bad(s.rx_dropped + s.tx_dropped) ],
-			[ 'Collisions', num(s.collisions), bad(s.collisions) ],
-			[ 'Link changes', num(d.link?.changes) ]
+			[ _('Received'), _('%s (%s packets)').format(size(s.rx_bytes), num(s.rx_packets)) ],
+			[ _('Sent'), _('%s (%s packets)').format(size(s.tx_bytes), num(s.tx_packets)) ],
+			[ _('Multicast'), num(s.multicast) ],
+			[ _('Errors'), _('%s in, %s out').format(num(s.rx_errors), num(s.tx_errors)), bad(s.rx_errors + s.tx_errors) ],
+			[ _('Dropped'), _('%s in, %s out').format(num(s.rx_dropped), num(s.tx_dropped)), bad(s.rx_dropped + s.tx_dropped) ],
+			[ _('Collisions'), num(s.collisions), bad(s.collisions) ],
+			[ _('Link changes'), num(d.link?.changes) ]
 		].filter((x) => x[1] != null && x[1] !== '');
 
 		p.tip.replaceChildren(E('strong', {}, [ p.name ]), E('dl', {}, rows.flatMap((x) => [
@@ -768,27 +778,33 @@ return baseclass.extend({
 
 		this.tempCard.hidden = !list.length;
 		this.tempBox.replaceChildren(...list.map((s) => {
-			const limit = s.limit || 110, rgb = lib.heat(s.temp);
+			const limit = s.limit || 110, rgb = lib.css(lib.heat(s.temp));
 
 			return E('div', { 'title': s.tech }, [
 				E('span', {}, [ s.name ]),
-				E('b', { 'style': 'color:rgb(%s)'.format(rgb) }, [ lib.temp(s.temp) ]),
-				E('div', { 'class': 'ae-bar' }, [ E('i', { 'style': 'background:rgb(%s);width:%d%%'.format(rgb, Math.min(100, s.temp / limit * 100)) }) ])
+				E('b', { 'style': 'color:' + rgb }, [ lib.temp(s.temp) ]),
+				E('div', { 'class': 'ae-bar' }, [ E('i', { 'style': 'background:%s;width:%d%%'.format(rgb, Math.min(100, s.temp / limit * 100)) }) ])
 			]);
 		}));
 	},
 
-	/* channel, width and how full the air is, one line per network */
+	/* channel, width and how full the air is. Networks on one radio share all
+	 * three, so there is one line per radio */
 	showBands() {
-		this.bands.replaceChildren(...this.model.aps.map((ap) => {
-			const busy = this.survey[ap.dev]?.pct;
-			const word = busy == null ? '' : busy < 30 ? 'clear' : busy < 60 ? 'moderate' : 'crowded';
-			const color = busy == null ? '' : busy < 30 ? UP : busy < 60 ? '#fbbf24' : '#fb7185';
+		const radios = {};
 
-			return E('div', { 'title': ap.ssid }, [
-				E('b', { 'style': 'color:rgb(%s)'.format(BAND_RGB[ap.band] || BAND_RGB['5g']) }, [ BANDS[ap.band] || ap.ssid ]),
-				E('span', {}, [ 'ch %s • %s MHz'.format(ap.channel || '?', (ap.htmode || '').replace(/\D/g, '') || '20') ]),
-				E('span', { 'style': color ? 'color:' + color : '' }, [ busy == null ? '' : 'air %d%% busy, %s'.format(busy, word) ])
+		for (const ap of this.model.aps)
+			(radios[ap.radio] ||= []).push(ap);
+
+		this.bands.replaceChildren(...Object.values(radios).map((list) => {
+			const ap = list[0], busy = list.map((a) => this.survey[a.dev]?.pct).find((v) => v != null);
+			const word = busy == null ? '' : busy < 30 ? _('clear', 'airtime') : busy < 60 ? _('moderate') : _('crowded');
+			const color = busy == null ? '' : busy < 30 ? UP : busy < 60 ? AMBER : ROSE;
+
+			return E('div', { 'title': list.map((a) => a.ssid).join(', ') }, [
+				E('b', { 'style': 'color:' + lib.css(BAND_RGB[ap.band] || 'cyan') }, [ BANDS[ap.band] || ap.ssid ]),
+				E('span', {}, [ _('ch %s • %s MHz').format(ap.channel || '?', (ap.htmode || '').replace(/\D/g, '') || '20') ]),
+				E('span', { 'style': color ? 'color:' + color : '' }, [ busy == null ? '' : _('air %d%% busy, %s').format(busy, word) ])
 			]);
 		}));
 	},
@@ -902,7 +918,7 @@ return baseclass.extend({
 	},
 
 	signalColor(dbm) {
-		return dbm >= -60 ? UP : dbm >= -70 ? '#fbbf24' : '#fb7185';
+		return lib.css(lib.signal(dbm));
 	},
 
 	drawTopo() {
@@ -935,8 +951,8 @@ return baseclass.extend({
 				l.path.style.stroke = this.signalColor(signal[l.id]);
 
 			if (l.shared && !r) {
-				l.label.textContent = 'shared';
-				l.label2.textContent = 'port';
+				l.label.textContent = _('shared', 'map');
+				l.label2.textContent = _('port', 'map');
 			}
 			else {
 				l.label.textContent = '↓ ' + short(l.down.bits);
@@ -952,7 +968,7 @@ return baseclass.extend({
 		const rows = Math.max(1, list.reduce((n, g) => n + Math.max(1, g.hosts.length + (g.total > g.hosts.length ? 1 : 0)), 0));
 		const row = narrow ? 56 : Math.max(60, Math.min(104, 440 / rows));
 		const head = narrow ? 70 : 0, h = Math.max(narrow ? 0 : 250, rows * row) + head;
-		const root = svg('svg', { width: w, height: h, viewBox: '0 0 %d %d'.format(w, h), role: 'group', 'aria-label': 'Network map' });
+		const root = svg('svg', { width: w, height: h, viewBox: '0 0 %d %d'.format(w, h), role: 'group', 'aria-label': _('Network map') });
 		const wires = root.appendChild(svg('g', {})), dots = root.appendChild(svg('g', {})), nodes = root.appendChild(svg('g', {}));
 		const bw = narrow ? (w - 64) / 2 : Math.min(140, w * .178), bh = 48;
 
@@ -1001,11 +1017,11 @@ return baseclass.extend({
 		const curve = (ax, ay, bx, by) => `M${ax} ${ay} C${(ax + bx) / 2} ${ay} ${(ax + bx) / 2} ${by} ${bx} ${by}`;
 
 		const wan = this.model.wan, cy = narrow ? 26 : h / 2, nx = narrow ? x4 : x1;
-		const name = document.querySelector('.ae-brand strong')?.textContent || 'Router';
+		const name = document.querySelector('.ae-brand strong')?.textContent || _('Router');
 
-		box('gw', x2, cy, name, 'router', UP);
+		box('gw', x2, cy, name, _('router'), UP);
 
-		const net = box('net', nx, cy, 'Internet', wan ? _('Connected') : 'down', wan ? DOWN : '#fb7185');
+		const net = box('net', nx, cy, _('Internet'), wan ? _('Connected') : _('down', 'link'), wan ? DOWN : ROSE);
 
 		/* drawn from the Internet side, so "down" runs towards the router */
 		link('net', narrow ? curve(nx - bw / 2, cy, x2 + bw / 2, cy) : curve(nx + bw / 2, cy, x2 - bw / 2, cy), net, nx, cy + 17);
@@ -1016,7 +1032,7 @@ return baseclass.extend({
 			const extra = grp.total > grp.hosts.length ? 1 : 0, n = Math.max(1, grp.hosts.length + extra);
 			const gy = head + (at + n / 2) * row;
 
-			const gn = box(grp.id, x3, gy, grp.name, '%s • %d'.format(grp.note, grp.total), grp.wired ? '#a78bfa' : '#fbbf24');
+			const gn = box(grp.id, x3, gy, grp.name, '%s • %d'.format(grp.note, grp.total), grp.wired ? lib.css('violet') : AMBER);
 			const left = x3 - bw / 2;
 
 			link(grp.id, narrow
@@ -1025,13 +1041,13 @@ return baseclass.extend({
 
 			grp.hosts.forEach((host, i) => {
 				const y = head + (at + i + .5) * row;
-				const hn = box(host.id, x4, y, host.name, host.ip || '', '#e2e8f0');
+				const hn = box(host.id, x4, y, host.name, host.ip || '', lib.css('text'));
 
 				link(host.id, curve(x3 + bw / 2, gy, x4 - bw / 2, y), hn, x4, y + 17, { max: 3, shared: grp.wired && grp.total > 1 });
 			});
 
 			if (extra)
-				nodes.appendChild(svg('text', { x: x4, y: head + (at + n - .5) * row, 'class': 'ae-rate', style: 'fill:#8a9ab2' }, '+%d more'.format(grp.total - grp.hosts.length)));
+				nodes.appendChild(svg('text', { x: x4, y: head + (at + n - .5) * row, 'class': 'ae-rate', style: 'fill:var(--ae-muted)' }, _('+%d more').format(grp.total - grp.hosts.length)));
 
 			at += n;
 		}
@@ -1069,56 +1085,56 @@ return baseclass.extend({
 			rows = [ [ 'IP', host.ip ], [ 'MAC', host.mac.toUpperCase() ] ];
 
 			if (st) {
-				const word = st.signal >= -60 ? 'strong' : st.signal >= -70 ? 'fair' : 'weak';
+				const word = st.signal >= -60 ? _('strong') : st.signal >= -70 ? _('fair') : _('weak');
 
 				color = this.signalColor(st.signal);
 				rows.push(
-					[ 'Signal', '%d dBm (%s)'.format(st.signal, word), color ],
-					[ 'Link rate', '↓ %d / ↑ %d Mbit/s'.format((st.tx.rate || 0) / 1000, (st.rx.rate || 0) / 1000) ],
-					[ 'Connected', '%t'.format(st.connected_time || 0) ],
-					[ 'Since joining', '↓ %s  ↑ %s'.format(size(st.tx.bytes), size(st.rx.bytes)) ]);
+					[ _('Signal'), '%d dBm (%s)'.format(st.signal, word), color ],
+					[ _('Link rate'), '↓ %d / ↑ %d Mbit/s'.format((st.tx.rate || 0) / 1000, (st.rx.rate || 0) / 1000) ],
+					[ _('Connected'), '%t'.format(st.connected_time || 0) ],
+					[ _('Since joining'), '↓ %s  ↑ %s'.format(size(st.tx.bytes), size(st.rx.bytes)) ]);
 			}
 			else {
-				rows.push([ 'Connection', 'cable, %s'.format(owner.note) ]);
+				rows.push([ _('Connection'), _('cable, %s').format(owner.note) ]);
 
 				if (owner.total > 1)
-					rows.push([ 'Traffic', 'counted for the whole port (%d devices)'.format(owner.total) ]);
+					rows.push([ _('Traffic'), _('counted for the whole port (%d devices)').format(owner.total) ]);
 			}
 
 			if (host.expires > 0)
-				rows.push([ 'Lease left', '%t'.format(host.expires) ]);
+				rows.push([ _('Lease left'), '%t'.format(host.expires) ]);
 		}
 		else if (grp) {
 			const d = this.model.devs[grp.dev], ap = aps.find((a) => a.dev == grp.dev);
 
 			title = grp.name;
 			tag = grp.note;
-			rows = [ [ 'Device', grp.dev ], [ 'Devices on it', String(grp.total) ] ];
+			rows = [ [ _('Device'), grp.dev ], [ _('Devices on it'), String(grp.total) ] ];
 
 			if (ap?.channel)
-				rows.push([ 'Channel', '%s (%s)'.format(ap.channel, ap.htmode || '?') ]);
+				rows.push([ _('Channel'), '%s (%s)'.format(ap.channel, ap.htmode || '?') ]);
 
 			if (d?.stats)
-				rows.push([ 'Total', '↓ %s  ↑ %s'.format(size(d.stats.tx_bytes), size(d.stats.rx_bytes)) ]);
+				rows.push([ _('Total'), '↓ %s  ↑ %s'.format(size(d.stats.tx_bytes), size(d.stats.rx_bytes)) ]);
 
 			href = L.url(grp.wired ? 'admin/network/network' : 'admin/network/wireless');
-			action = grp.wired ? 'Interface settings' : 'Wireless settings';
+			action = grp.wired ? _('Interface settings') : _('Wireless settings');
 		}
 		else {
 			const lan = this.model.ifaces.find((i) => i.interface == 'lan');
 			const v4 = (i) => i?.['ipv4-address']?.[0]?.address;
 			const d = this.model.devs[wan?.l3_device];
 
-			title = id == 'gw' ? (document.querySelector('.ae-brand strong')?.textContent || 'Router') : 'Internet';
-			tag = id == 'gw' ? 'router' : (wan ? wan.interface : 'down');
+			title = id == 'gw' ? (document.querySelector('.ae-brand strong')?.textContent || _('Router')) : _('Internet');
+			tag = id == 'gw' ? _('router') : (wan ? wan.interface : _('down', 'link'));
 			rows = id == 'gw'
-				? [ [ 'LAN address', v4(lan) ], [ 'Wi-Fi clients', String(aps.reduce((n, a) => n + a.stations.length, 0)) ], [ 'Speed shown', 'Internet traffic' ] ]
-				: [ [ 'Public IP', v4(wan) ], [ 'Gateway', wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
-					[ 'Connected', wan ? '%t'.format(wan.uptime) : null ],
-					[ 'Link', d?.link?.speed > 0 ? d.link.speed / 1000 + ' Gbps' : null ],
-					[ 'Total', d?.stats ? '↓ %s  ↑ %s'.format(size(d.stats.rx_bytes), size(d.stats.tx_bytes)) : null ] ];
+				? [ [ _('LAN address'), v4(lan) ], [ _('Wi-Fi clients'), String(aps.reduce((n, a) => n + a.stations.length, 0)) ], [ _('Speed shown'), _('Internet traffic') ] ]
+				: [ [ _('Public IP'), v4(wan) ], [ _('Gateway'), wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
+					[ _('Connected'), wan ? '%t'.format(wan.uptime) : null ],
+					[ _('Link'), d?.link?.speed > 0 ? d.link.speed / 1000 + ' Gbps' : null ],
+					[ _('Total'), d?.stats ? '↓ %s  ↑ %s'.format(size(d.stats.rx_bytes), size(d.stats.tx_bytes)) : null ] ];
 			href = L.url(id == 'gw' ? 'admin/system/system' : 'admin/network/network');
-			action = id == 'gw' ? 'System settings' : 'Interface settings';
+			action = id == 'gw' ? _('System settings') : _('Interface settings');
 		}
 
 		/* the Internet tile is gauge plus facts; other items add their history */

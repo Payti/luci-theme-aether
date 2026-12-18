@@ -9,7 +9,6 @@
  * stock page is loaded instead. */
 
 const FILE = '/etc/crontabs/root';
-const DAYS = [ 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' ];
 const RANGES = [ [ 0, 59 ], [ 0, 23 ], [ 1, 31 ], [ 1, 12 ], [ 0, 6 ] ];
 const NAMES = [ null, null, null, 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), 'sun mon tue wed thu fri sat'.split(' ') ];
 
@@ -18,21 +17,30 @@ const NAMES = [ null, null, null, 'jan feb mar apr may jun jul aug sep oct nov d
 const REBOOT = 'sleep 70 && touch /etc/banner && reboot';
 
 const ACTIONS = [
-	[ 'reboot', 'Restart the router', REBOOT ],
-	[ 'wifi', 'Restart Wi-Fi', '/sbin/wifi down; /sbin/wifi up' ],
-	[ 'wifi-off', 'Turn Wi-Fi off', '/sbin/wifi down' ],
-	[ 'wifi-on', 'Turn Wi-Fi on', '/sbin/wifi up' ],
-	[ 'wan', 'Reconnect the internet', '/sbin/ifup wan' ],
-	[ 'service', 'Reload or restart a service', null ],
-	[ 'custom', 'Run my own command', null ]
+	[ 'reboot', _('Restart the router'), REBOOT ],
+	[ 'wifi', _('Restart Wi-Fi'), '/sbin/wifi down; /sbin/wifi up' ],
+	[ 'wifi-off', _('Turn Wi-Fi off'), '/sbin/wifi down' ],
+	[ 'wifi-on', _('Turn Wi-Fi on'), '/sbin/wifi up' ],
+	[ 'wan', _('Reconnect the internet'), '/sbin/ifup wan' ],
+	[ 'service', _('Reload or restart a service'), null ],
+	[ 'custom', _('Run my own command'), null ]
 ];
 
 const callServices = rpc.declare({ object: 'rc', method: 'list', expect: { '': {} } });
 
+/* weekday names, Sunday first, in the language of the page */
+const weekdays = (form) => [ 2, 3, 4, 5, 6, 7, 8 ].map((d) => {
+	const day = new Date(2000, 0, d);
+
+	try { return day.toLocaleDateString(document.documentElement.lang || 'en', { weekday: form }); }
+	catch (e) { return day.toLocaleDateString('en', { weekday: form }); }
+});
+const DAYS = weekdays('long'), SHORT = weekdays('short');
+
 const two = (n) => String(n).padStart(2, '0');
 const clock = (h, m) => new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const isNum = (s) => /^\d+$/.test(s);
-const words = (list) => list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+const words = (list) => list.length < 2 ? list.join('') : _('%s and %s').format(list.slice(0, -1).join(', '), list[list.length - 1]);
 
 function validField(text, i) {
 	const [ lo, hi ] = RANGES[i];
@@ -96,19 +104,19 @@ function explain(f) {
 
 	switch (s.how) {
 	case 'minutes':
-		return +s.n == 1 ? 'Every minute' : 'Every %d minutes'.format(s.n);
+		return +s.n == 1 ? _('Every minute') : _('Every %d minutes').format(s.n);
 	case 'hours':
-		return (+s.n == 1 ? 'Every hour' : 'Every %d hours'.format(s.n)) + (+s.past ? ', at %d minute%s past'.format(s.past, +s.past == 1 ? '' : 's') : ', on the hour');
+		return (+s.n == 1 ? _('Every hour') : _('Every %d hours').format(s.n)) + ', ' + (+s.past ? N_(+s.past, 'at %d minute past', 'at %d minutes past').format(s.past) : _('on the hour'));
 	case 'day':
-		return 'Every day at ' + at;
+		return _('Every day at %s').format(at);
 	case 'week':
-		return (s.days.length == 7 ? 'Every day' : s.days.join() == '1,2,3,4,5' ? 'Weekdays' : s.days.join() == '0,6' ? 'Weekends'
-			: 'Every ' + words(s.days.map((d) => DAYS[d]))) + ' at ' + at;
+		return (s.days.length == 7 ? _('Every day at %s') : s.days.join() == '1,2,3,4,5' ? _('Weekdays at %s') : s.days.join() == '0,6' ? _('Weekends at %s')
+			: _('Every %s at %s').replace('%s', words(s.days.map((d) => DAYS[d])))).format(at);
 	case 'month':
-		return 'Day %d of every month at %s'.format(s.date, at) + (+s.date > 28 ? ' (skipped in shorter months)' : '');
+		return _('Day %d of every month at %s').format(s.date, at) + (+s.date > 28 ? ' ' + _('(skipped in shorter months)') : '');
 	}
 
-	return f.join(' ') == '* * * * *' ? 'Every minute' : 'Own timing: ' + f.join(' ');
+	return f.join(' ') == '* * * * *' ? _('Every minute') : _('Own timing: %s').format(f.join(' '));
 }
 
 function nameOf(cmd) {
@@ -117,11 +125,11 @@ function nameOf(cmd) {
 	if (known)
 		return known[1];
 	if (svc)
-		return { reload: 'Reload ', restart: 'Restart ', start: 'Start ', stop: 'Stop ' }[svc[2]] + svc[1];
+		return { reload: _('Reload %s'), restart: _('Restart %s'), start: _('Start %s'), stop: _('Stop %s') }[svc[2]].format(svc[1]);
 	if (/^(\/sbin\/)?reboot$/.test(cmd))
-		return 'Restart the router';
+		return _('Restart the router');
 
-	return 'Run a command';
+	return _('Run a command');
 }
 
 const option = ([ value, label ]) => E('option', { 'value': value }, [ label ]);
@@ -148,27 +156,27 @@ return view.extend({
 
 		const what = select(ACTIONS);
 		const service = select(Object.keys(services).sort().map((s) => [ s, s ]));
-		const verb = select([ [ 'reload', 'Reload' ], [ 'restart', 'Restart' ], [ 'start', 'Start' ], [ 'stop', 'Stop' ] ]);
+		const verb = select([ [ 'reload', _('Reload') ], [ 'restart', _('Restart') ], [ 'start', _('Start') ], [ 'stop', _('Stop') ] ]);
 		const command = input({ 'type': 'text', 'placeholder': '/root/backup.sh', 'spellcheck': 'false' });
-		const how = select([ [ 'day', 'Every day' ], [ 'week', 'On certain weekdays' ], [ 'month', 'Once a month' ],
-			[ 'hours', 'Every few hours' ], [ 'minutes', 'Every few minutes' ], [ 'cron', 'My own cron timing' ] ]);
+		const how = select([ [ 'day', _('Every day') ], [ 'week', _('On certain weekdays') ], [ 'month', _('Once a month') ],
+			[ 'hours', _('Every few hours') ], [ 'minutes', _('Every few minutes') ], [ 'cron', _('My own cron timing') ] ]);
 		const at = input({ 'type': 'time', 'value': '03:30' });
-		const date = select(Array.from({ length: 31 }, (_, i) => [ String(i + 1), 'Day ' + (i + 1) ]));
-		const hours = select([ 1, 2, 3, 4, 6, 8, 12 ].map((n) => [ String(n), n == 1 ? 'Every hour' : n + ' hours' ]));
+		const date = select(Array.from({ length: 31 }, (v, i) => [ String(i + 1), _('Day %d').format(i + 1) ]));
+		const hours = select([ 1, 2, 3, 4, 6, 8, 12 ].map((n) => [ String(n), n == 1 ? _('Every hour') : _('%d hours').format(n) ]));
 		const past = input({ 'type': 'number', 'min': 0, 'max': 59, 'value': '0' });
-		const minutes = select([ 5, 10, 15, 20, 30 ].map((n) => [ String(n), n + ' minutes' ]));
+		const minutes = select([ 5, 10, 15, 20, 30 ].map((n) => [ String(n), _('%d minutes').format(n) ]));
 		const cron = input({ 'type': 'text', 'placeholder': '30 3 * * 1-5', 'spellcheck': 'false' });
-		const days = DAYS.map((name) => E('button', {
+		const days = DAYS.map((name, i) => E('button', {
 			'type': 'button', 'class': 'ae-day', 'title': name, 'aria-label': name, 'aria-pressed': 'false',
 			'click': (ev) => { press(ev.currentTarget, ev.currentTarget.getAttribute('aria-pressed') != 'true'); refresh(); }
-		}, [ name.slice(0, 3) ]));
+		}, [ SHORT[i] ]));
 		const press = (b, on) => b.setAttribute('aria-pressed', on ? 'true' : 'false');
 
 		const parts = {
-			service: field('Service', service), verb: field('Do what', verb), command: field('Command', command),
-			at: field('Time', at), days: E('div', { 'class': 'ae-field' }, [ E('span', {}, [ 'Days' ]), E('div', { 'class': 'ae-days' }, days) ]),
-			date: field('Date', date), hours: field('How far apart', hours), past: field('Minutes past the hour', past),
-			minutes: field('How far apart', minutes), cron: field('Minute, hour, date, month, weekday', cron)
+			service: field(_('Service'), service), verb: field(_('Do what'), verb), command: field(_('Command'), command),
+			at: field(_('Time'), at), days: E('div', { 'class': 'ae-field' }, [ E('span', {}, [ _('Days') ]), E('div', { 'class': 'ae-days' }, days) ]),
+			date: field(_('Date'), date), hours: field(_('How far apart'), hours), past: field(_('Minutes past the hour'), past),
+			minutes: field(_('How far apart'), minutes), cron: field(_('Minute, hour, date, month, weekday'), cron)
 		};
 		const shown = {
 			day: [ 'at' ], week: [ 'days', 'at' ], month: [ 'date', 'at' ], hours: [ 'hours', 'past' ], minutes: [ 'minutes' ], cron: [ 'cron' ],
@@ -182,13 +190,13 @@ return view.extend({
 				: what.value == 'custom' ? command.value.trim() : ACTIONS.find((a) => a[0] == what.value)[2];
 
 			if (!cmd)
-				return { error: what.value == 'custom' ? 'Type the command to run.' : 'Pick a service.' };
+				return { error: what.value == 'custom' ? _('Type the command to run.') : _('Pick a service.') };
 			if (shown[how.value].includes('at') && !at.value)
-				return { error: 'Pick a time.' };
+				return { error: _('Pick a time.') };
 			if (how.value == 'week' && !picked.length)
-				return { error: 'Pick at least one day.' };
+				return { error: _('Pick at least one day.') };
 			if (how.value == 'hours' && !(past.value !== '' && Number.isInteger(+past.value) && +past.value >= 0 && +past.value <= 59))
-				return { error: 'Minutes past the hour go from 0 to 59.' };
+				return { error: _('Minutes past the hour go from 0 to 59.') };
 
 			const f = {
 				day: () => [ m, h, '*', '*', '*' ],
@@ -200,7 +208,7 @@ return view.extend({
 			}[how.value]().map(String);
 
 			if (f.length != 5 || !f.every(validField))
-				return { error: 'That needs five valid cron fields, such as 30 3 * * 1-5.' };
+				return { error: _('That needs five valid cron fields, such as 30 3 * * 1-5.') };
 
 			return { f, cmd, line: f.join(' ') + ' ' + cmd };
 		};
@@ -208,10 +216,10 @@ return view.extend({
 		const preview = E('div', { 'class': 'ae-cron-say', 'aria-live': 'polite' }), list = E('div', { 'class': 'ae-tasks' });
 		const heading = E('span'), hint = E('div', { 'class': 'ae-sub' });
 		const add = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-save', 'click': () => submit() });
-		const cancel = E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => { editing = null; refresh(); } }, [ 'Cancel' ]);
+		const cancel = E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => { editing = null; refresh(); } }, [ _('Cancel') ]);
 		const text = E('textarea', { 'rows': 10, 'spellcheck': 'false', 'disabled': readonly, 'input': () => refresh() });
-		const keep = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-save', 'click': () => commit(text.value, 'Saved.', true) }, [ 'Save text' ]);
-		const drop = E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => { text.value = saved; refresh(); } }, [ 'Discard' ]);
+		const keep = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-save', 'click': () => commit(text.value, _('Saved.'), true) }, [ _('Save text') ]);
+		const drop = E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => { text.value = saved; refresh(); } }, [ _('Discard') ]);
 
 		const refresh = () => {
 			const r = build(), dirty = text.value != saved, show = [ ...(shown[what.value] || []), ...shown[how.value] ];
@@ -219,13 +227,13 @@ return view.extend({
 			for (const k in parts)
 				parts[k].hidden = !show.includes(k);
 
-			heading.textContent = editing == null ? 'Add a task' : 'Change this task';
-			add.textContent = editing == null ? 'Add task' : 'Save change';
+			heading.textContent = editing == null ? _('Add a task') : _('Change this task');
+			add.textContent = editing == null ? _('Add task') : _('Save change');
 			add.disabled = !!r.error || dirty || busy || !!readonly;
 			cancel.hidden = editing == null;
-			hint.textContent = dirty ? 'You have unsaved changes in the text below. Save or discard them first.'
-				: what.value == 'reboot' ? 'Waits 70 seconds first, so a wrong clock after start-up cannot set off a second restart.'
-				: what.value == 'wifi-off' ? 'Wi-Fi stays off until something turns it on. Add a second task for that.' : '\u00a0';
+			hint.textContent = dirty ? _('You have unsaved changes in the text below. Save or discard them first.')
+				: what.value == 'reboot' ? _('Waits 70 seconds first, so a wrong clock after start-up cannot set off a second restart.')
+				: what.value == 'wifi-off' ? _('Wi-Fi stays off until something turns it on. Add a second task for that.') : '\u00a0';
 			preview.replaceChildren(...(r.error ? [ r.error ] : [ E('strong', {}, [ nameOf(r.cmd) + ': ' + explain(r.f) ]), E('code', {}, [ r.line ]) ]));
 			keep.disabled = drop.disabled = !dirty || busy;
 			list.querySelectorAll('button').forEach((b) => b.disabled = dirty || busy || !!readonly);
@@ -236,14 +244,14 @@ return view.extend({
 				const t = parse(line);
 
 				return t ? [ E('div', { 'class': 'ae-task' + (t.on ? '' : ' off') }, [
-					E('div', {}, [ E('strong', {}, [ nameOf(t.cmd) ]), E('div', {}, [ explain(t.f) + (t.on ? '' : ' (off)') ]), E('code', {}, [ t.f.join(' ') + ' ' + t.cmd ]) ]),
-					E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => change(i, t.on ? '#' + line.trim() : line.replace(/^\s*#\s*/, ''), t.on ? 'Task turned off.' : 'Task turned on.') }, [ t.on ? 'Turn off' : 'Turn on' ]),
-					E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => edit(i, t) }, [ 'Change' ]),
-					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-remove', 'click': () => change(i, null, 'Task removed.') }, [ 'Remove' ])
+					E('div', {}, [ E('strong', {}, [ nameOf(t.cmd) ]), E('div', {}, [ explain(t.f) + (t.on ? '' : ' ' + _('(off)')) ]), E('code', {}, [ t.f.join(' ') + ' ' + t.cmd ]) ]),
+					E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => change(i, t.on ? '#' + line.trim() : line.replace(/^\s*#\s*/, ''), t.on ? _('Task turned off.') : _('Task turned on.')) }, [ t.on ? _('Turn off') : _('Turn on') ]),
+					E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => edit(i, t) }, [ _('Change') ]),
+					E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-remove', 'click': () => change(i, null, _('Task removed.')) }, [ _('Remove') ])
 				]) ] : [];
 			});
 
-			list.replaceChildren(...(rows.length ? rows : [ E('div', { 'class': 'ae-sub' }, [ 'Nothing is scheduled.' ]) ]));
+			list.replaceChildren(...(rows.length ? rows : [ E('div', { 'class': 'ae-sub' }, [ _('Nothing is scheduled.') ]) ]));
 		};
 
 		const adopt = (value) => {
@@ -272,7 +280,7 @@ return view.extend({
 						text.value = current;
 
 					showList();
-					note = ui.addTimeLimitedNotification(null, E('p', {}, [ 'The schedule was changed somewhere else, so nothing was saved. The list now shows the current one.' ]), 8000, 'warning');
+					note = ui.addTimeLimitedNotification(null, E('p', {}, [ _('The schedule was changed somewhere else, so nothing was saved. The list now shows the current one.') ]), 8000, 'warning');
 					return;
 				}
 
@@ -282,11 +290,11 @@ return view.extend({
 
 				note = ui.addTimeLimitedNotification(null, E('p', {}, [ message + ' ', quiet ? '' : E('button', {
 					'type': 'button', 'class': 'cbi-button',
-					'click': (ev) => { ev.currentTarget.disabled = true; if (saved == value) commit(before, 'Undone.', true); }
-				}, [ 'Undo' ]) ]), 10000, 'info');
+					'click': (ev) => { ev.currentTarget.disabled = true; if (saved == value) commit(before, _('Undone.'), true); }
+				}, [ _('Undo') ]) ]), 10000, 'info');
 			}
 			catch (err) {
-				note = ui.addNotification(null, E('p', {}, [ 'Could not save the schedule: ' + err.message ]), 'danger');
+				note = ui.addNotification(null, E('p', {}, [ _('Could not save the schedule: %s').format(err.message) ]), 'danger');
 			}
 			finally {
 				busy = false;
@@ -308,9 +316,9 @@ return view.extend({
 				return;
 
 			if (editing != null)
-				return change(editing.i, (editing.on ? '' : '#') + r.line, 'Task changed.');
+				return change(editing.i, (editing.on ? '' : '#') + r.line, _('Task changed.'));
 
-			return commit(saved.trimEnd() + '\n' + r.line, 'Task added.');
+			return commit(saved.trimEnd() + '\n' + r.line, _('Task added.'));
 		};
 
 		/* keep a value the list does not offer, instead of quietly changing it */
@@ -341,9 +349,9 @@ return view.extend({
 			past.value = s.past || '0';
 
 			if (s.how == 'hours')
-				pick(hours, s.n, s.n + ' hours');
+				pick(hours, s.n, _('%d hours').format(s.n));
 			if (s.how == 'minutes')
-				pick(minutes, s.n, s.n + ' minutes');
+				pick(minutes, s.n, _('%d minutes').format(s.n));
 
 			refresh();
 			what.focus();
@@ -352,16 +360,16 @@ return view.extend({
 
 		const node = E('div', { 'class': 'ae-cron' }, [
 			E('h2', {}, [ _('Scheduled Tasks') ]),
-			E('div', { 'class': 'ae-card' }, [ E('div', { 'class': 'ae-label' }, [ E('span', {}, [ 'Scheduled now' ]) ]), list ]),
+			E('div', { 'class': 'ae-card' }, [ E('div', { 'class': 'ae-label' }, [ E('span', {}, [ _('Scheduled now') ]) ]), list ]),
 			E('div', { 'class': 'ae-card' }, [
-				E('div', { 'class': 'ae-label' }, [ heading, E('span', {}, [ 'Times use the router\'s clock' ]) ]),
-				E('div', { 'class': 'ae-form' }, [ field('What to do', what), parts.verb, parts.service, parts.command ]),
-				E('div', { 'class': 'ae-form' }, [ field('How often', how), parts.days, parts.date, parts.hours, parts.past, parts.minutes, parts.cron, parts.at ]),
+				E('div', { 'class': 'ae-label' }, [ heading, E('span', {}, [ _('Times use the router\'s clock') ]) ]),
+				E('div', { 'class': 'ae-form' }, [ field(_('What to do'), what), parts.verb, parts.service, parts.command ]),
+				E('div', { 'class': 'ae-form' }, [ field(_('How often'), how), parts.days, parts.date, parts.hours, parts.past, parts.minutes, parts.cron, parts.at ]),
 				preview, hint,
 				E('div', { 'class': 'ae-form' }, [ add, cancel ])
 			]),
 			E('details', { 'class': 'ae-card' }, [
-				E('summary', {}, [ 'Edit as text (crontab)' ]), text, E('div', { 'class': 'ae-form' }, [ keep, drop ])
+				E('summary', {}, [ _('Edit as text (crontab)') ]), text, E('div', { 'class': 'ae-form' }, [ keep, drop ])
 			])
 		]);
 

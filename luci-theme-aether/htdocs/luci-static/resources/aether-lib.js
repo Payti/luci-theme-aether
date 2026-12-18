@@ -5,7 +5,35 @@
  * the Realtime Graphs pages. */
 
 const WINDOW = 45;
-const DOWN = '56,189,248', UP = '52,211,153';
+const DOWN = 'cyan', UP = 'green';
+const ROOT = document.documentElement;
+
+/* Colours go by name. The values live in aether.css, one set for dark and one
+ * for light: css() is for elements and follows the mode by itself, rgb() is
+ * for canvases, which need the numbers. Both pass a ready "r,g,b" through. */
+const tones = {};
+let mode = null;
+
+function rgb(name) {
+	if (name.includes(','))
+		return name;
+
+	if (mode != ROOT.getAttribute('data-darkmode')) {
+		mode = ROOT.getAttribute('data-darkmode');
+
+		for (const k in tones)
+			delete tones[k];
+	}
+
+	if (!tones[name])
+		tones[name] = getComputedStyle(ROOT).getPropertyValue('--ae-' + name + '-rgb').trim();
+
+	return tones[name] || '148,163,184';
+}
+
+function css(name) {
+	return name.includes(',') ? 'rgb(' + name + ')' : 'rgb(var(--ae-' + name + '-rgb))';
+}
 
 function load(key, fallback) {
 	try { return localStorage.getItem('aether.' + key) ?? fallback; }
@@ -20,10 +48,10 @@ function store(key, value) {
 return baseclass.extend({
 	WINDOW, DOWN, UP,
 	BANDS: { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' },
-	BAND_RGB: { '2g': '251,191,36', '5g': '56,189,248', '6g': '167,139,250' },
-	PALETTE: [ '56,189,248', '52,211,153', '251,191,36', '167,139,250', '251,113,133', '45,212,191', '244,114,182', '163,230,53' ],
+	BAND_RGB: { '2g': 'amber', '5g': 'cyan', '6g': 'violet' },
+	PALETTE: [ 'cyan', 'green', 'amber', 'violet', 'rose', 'teal', 'pink', 'lime' ],
 
-	load, store,
+	load, store, rgb, css,
 
 	rate(bits) {
 		if (bits >= 1e9) return (bits / 1e9).toFixed(2) + ' Gbps';
@@ -64,12 +92,12 @@ return baseclass.extend({
 	},
 
 	signal(dbm) {
-		return dbm >= -60 ? '#34d399' : dbm >= -70 ? '#fbbf24' : '#fb7185';
+		return dbm >= -60 ? 'green' : dbm >= -70 ? 'amber' : 'rose';
 	},
 
 	/* blue, green, amber, red from 35 to 95 degrees C */
 	heat(c) {
-		const stops = [ [ 35, 56, 189, 248 ], [ 55, 52, 211, 153 ], [ 75, 251, 191, 36 ], [ 95, 251, 80, 100 ] ];
+		const stops = [ [ 35, 'cyan' ], [ 55, 'green' ], [ 75, 'amber' ], [ 95, 'hot' ] ].map(([ at, name ]) => [ at, ...rgb(name).split(',').map(Number) ]);
 		let i = 0;
 
 		c = Math.max(35, Math.min(95, c));
@@ -116,20 +144,20 @@ return baseclass.extend({
 	/* everyday names for sensors; the technical one stays as the tooltip */
 	sensorName(s, wifi) {
 		if (s.net)
-			return s.wan ? 'WAN port' : s.net.replace(/^lan(\d+)$/, 'LAN $1') + ' port';
+			return s.wan ? _('WAN port') : _('%s port').format(s.net.replace(/^lan(\d+)$/, 'LAN $1'));
 
 		const phy = (s.tech.match(/phy\d+/) || [])[0];
 
 		if (phy) {
 			const bands = Object.values(wifi || {}).filter((r) => r.iwinfo?.phy == phy).map((r) => this.BANDS[r.config?.band]).filter((b) => b);
-			return bands.length ? bands.join(' / ') + ' Wi-Fi' : 'Wi-Fi radio';
+			return bands.length ? bands.join(' / ') + ' Wi-Fi' : _('Wi-Fi radio');
 		}
 
 		if (/cpu|soc|x86_pkg|coretemp|k10temp/i.test(s.tech))
-			return 'Processor';
+			return _('Processor');
 
 		if (/nvme|drivetemp/i.test(s.tech))
-			return 'Drive';
+			return _('Drive');
 
 		return s.tech.replace(/[_-]+/g, ' ');
 	},
@@ -183,7 +211,7 @@ return baseclass.extend({
 		if (!s || !lanes.length)
 			return;
 
-		const { g, w, h } = s;
+		const { g, w, h } = s, grid = rgb('line'), muted = `rgb(${rgb('muted')})`;
 		const WIN = opts.window || WINDOW, map = opts.scale.f, n = lanes.length;
 		const right = w - (opts.margin || 44), floor = h - 16, rise = h * .87;
 		const vx = w * .2, vy = h * .12;          /* vanishing point */
@@ -196,11 +224,11 @@ return baseclass.extend({
 			return [ vx + (x - vx) * k, vy + (floor - vy - y * rise) * k ];
 		};
 		const line = (a, b) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
-		const fade = (rgb, near, far) => {
+		const fade = (tone, near, far) => {
 			const gr = g.createLinearGradient(pt(WIN, 0, back)[0], 0, right, 0);
-			gr.addColorStop(0, `rgba(${rgb},0)`);
-			gr.addColorStop(.35, `rgba(${rgb},${far})`);
-			gr.addColorStop(1, `rgba(${rgb},${near})`);
+			gr.addColorStop(0, `rgba(${tone},0)`);
+			gr.addColorStop(.35, `rgba(${tone},${far})`);
+			gr.addColorStop(1, `rgba(${tone},${near})`);
 			return gr;
 		};
 
@@ -208,7 +236,7 @@ return baseclass.extend({
 
 		/* floor: rails along the stream, cross bars moving with it */
 		g.lineWidth = 1;
-		g.strokeStyle = fade('56,189,248', .3, .12);
+		g.strokeStyle = fade(rgb('cyan'), .3, .12);
 
 		for (let i = 0; i <= 4; i++)
 			line(pt(0, 0, (back + thick) * i / 4), pt(WIN, 0, (back + thick) * i / 4));
@@ -221,11 +249,11 @@ return baseclass.extend({
 		for (const [ value, label ] of opts.scale.marks) {
 			const y = map(value), front = pt(0, y, 0), wall = pt(0, y, back + thick);
 
-			g.strokeStyle = fade('148,163,184', .24, .1);
+			g.strokeStyle = fade(grid, .24, .1);
 			line(wall, pt(WIN, y, back + thick));
-			g.strokeStyle = 'rgba(148,163,184,.24)';
+			g.strokeStyle = `rgba(${grid},.24)`;
 			line(front, wall);
-			g.fillStyle = '#8a9ab2';
+			g.fillStyle = muted;
 			g.textAlign = 'left';
 			g.fillText(label, front[0] + 8, front[1] + 3);
 		}
@@ -233,7 +261,7 @@ return baseclass.extend({
 		const ends = [];
 
 		lanes.forEach((lane, i) => {
-			const { key, hist } = lane, rgb = lane.heat ? lane.heat(this.at(key, t, (v) => v, hist)) : lane.rgb;
+			const { key, hist } = lane, tone = lane.heat ? lane.heat(this.at(key, t, (v) => v, hist)) : rgb(lane.rgb);
 
 			if (!hist.length)
 				return;
@@ -249,7 +277,7 @@ return baseclass.extend({
 			const end = pts[pts.length - 1][0];
 
 			/* a heat ribbon changes colour along its length */
-			const tint = !lane.heat ? (near, far) => fade(rgb, near, far) : (near, far) => {
+			const tint = !lane.heat ? (near, far) => fade(tone, near, far) : (near, far) => {
 				const x0 = pt(end, 0, z)[0], gr = g.createLinearGradient(x0, 0, right, 0), span = (right - x0) || 1;
 
 				for (let k = 0; k <= 16; k++) {
@@ -295,21 +323,21 @@ return baseclass.extend({
 			g.beginPath();
 			g.moveTo(...head); g.lineTo(...headB); g.lineTo(...baseB); g.lineTo(...base);
 			g.closePath();
-			g.fillStyle = `rgba(${rgb},.7)`;
+			g.fillStyle = `rgba(${tone},.7)`;
 			g.fill();
 
 			const beat = opts.motion ? .5 + .5 * Math.sin(t * 5) : .5;
 			const glow = g.createRadialGradient(head[0], head[1], 0, head[0], head[1], 16 + beat * 6);
 
-			glow.addColorStop(0, `rgba(${rgb},.75)`);
-			glow.addColorStop(1, `rgba(${rgb},0)`);
+			glow.addColorStop(0, `rgba(${tone},.75)`);
+			glow.addColorStop(1, `rgba(${tone},0)`);
 			g.fillStyle = glow;
 			g.beginPath(); g.arc(head[0], head[1], 22, 0, 7); g.fill();
 			g.fillStyle = '#fff';
 			g.beginPath(); g.arc(head[0], head[1], 2.6, 0, 7); g.fill();
 
 			if (lane.tag && opts.margin)
-				ends.push({ head, rgb, text: lane.tag(this.at(key, t, (v) => v, hist)) });
+				ends.push({ head, tone, text: lane.tag(this.at(key, t, (v) => v, hist)) });
 		});
 
 		/* tags beside the ribbon ends, spread so they never overlap */
@@ -328,19 +356,19 @@ return baseclass.extend({
 			g.moveTo(e.head[0] + 6, e.head[1]);
 			g.bezierCurveTo(right + 22, e.head[1], right + 22, e.y, x - 6, e.y);
 			g.lineWidth = 1;
-			g.strokeStyle = `rgba(${e.rgb},.55)`;
+			g.strokeStyle = `rgba(${e.tone},.55)`;
 			g.stroke();
 			g.textAlign = 'left';
 			g.font = '600 13px ui-sans-serif, system-ui, sans-serif';
-			g.fillStyle = '#e2e8f0';
+			g.fillStyle = `rgb(${rgb('text')})`;
 			g.fillText(e.text[0], x, e.y - 1);
 			g.textAlign = 'right';
 			g.font = '700 15px ui-monospace, Menlo, Consolas, monospace';
-			g.fillStyle = `rgb(${e.rgb})`;
+			g.fillStyle = `rgb(${e.tone})`;
 			g.fillText(e.text[1], w - 2, e.y);
 			g.textAlign = 'left';
 			g.font = '11px ui-monospace, Menlo, Consolas, monospace';
-			g.fillStyle = '#8a9ab2';
+			g.fillStyle = muted;
 			g.fillText(e.text[2], x, e.y + 14);
 		}
 	},

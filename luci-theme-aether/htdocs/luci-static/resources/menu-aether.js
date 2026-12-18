@@ -17,9 +17,46 @@ function writeOpen(names) {
 	catch (e) { /* storage unavailable: menu just forgets */ }
 }
 
+/* The header applies the saved choice before the page is drawn; this is the
+ * button that changes it. Remembered per browser, dark until chosen. */
+const MODE_KEY = 'aether.mode';
+
+function bindMode() {
+	const root = document.documentElement, btn = document.querySelector('#ae-mode');
+	const isDark = () => root.getAttribute('data-darkmode') == 'true';
+	const label = () => {
+		btn.title = isDark() ? _('Switch to light mode') : _('Switch to dark mode');
+		btn.setAttribute('aria-label', btn.title);
+	};
+	const apply = (dark) => {
+		root.setAttribute('data-darkmode', dark ? 'true' : 'false');
+		document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--ae-bg').trim();
+		label();
+		document.dispatchEvent(new CustomEvent('aether-mode'));
+	};
+
+	btn.addEventListener('click', () => {
+		const dark = !isDark();
+
+		try { localStorage.setItem(MODE_KEY, dark ? 'dark' : 'light'); }
+		catch (e) { /* storage unavailable: applies to this page only */ }
+
+		apply(dark);
+	});
+
+	/* other open tabs follow */
+	window.addEventListener('storage', (ev) => {
+		if (ev.key == MODE_KEY && (ev.newValue == 'light') == isDark())
+			apply(ev.newValue != 'light');
+	});
+
+	label();
+}
+
 return baseclass.extend({
 	__init__() {
 		this.entries = [];
+		bindMode();
 		this.bindDrawer();
 		ui.menu.load().then((tree) => this.render(tree));
 	},
@@ -172,10 +209,10 @@ return baseclass.extend({
 	bindPalette() {
 		const input = E('input', {
 			'type': 'text',
-			'placeholder': 'Jump to a page…',
+			'placeholder': _('Jump to a page…'),
 			'autocomplete': 'off',
 			'spellcheck': 'false',
-			'aria-label': 'Jump to a page'
+			'aria-label': _('Jump to a page')
 		});
 		const list = E('div', { 'class': 'ae-pal-list' });
 		const box = E('div', { 'class': 'ae-pal', 'role': 'dialog', 'aria-modal': 'true' }, [

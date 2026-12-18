@@ -1,7 +1,17 @@
 # Changelog
 
-0.5.0-r2 is the first public release. The earlier versions were development
+0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
+
+## 0.5.1
+
+- Light mode. The button beside Quick jump switches between dark and light, and
+  each browser remembers its own choice. Dark is still the default.
+- The theme's own text can be translated. Spanish is included and shows when
+  LuCI is in Spanish.
+- Wi-Fi signal tile: one line per radio, so a router with several Wi-Fi names no
+  longer repeats the same channel. Airtime on Realtime Graphs > Wireless is also
+  shown once per radio.
 
 ## 0.5.0-r2
 

@@ -22,6 +22,16 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<meta name="theme-color" content="#05080f">
 		<meta name="darkreader-lock">
+		<script>
+			/* saved light mode, set before anything is drawn so nothing flashes */
+			try {
+				if (localStorage.getItem('aether.mode') == 'light') {
+					document.documentElement.setAttribute('data-darkmode', 'false');
+					document.querySelector('meta[name="theme-color"]').content = '#eef2f7';
+				}
+			}
+			catch (e) { /* storage unavailable: stays dark */ }
+		</script>
 		<link rel="stylesheet" href="{{ media }}/base.css">
 		<link rel="stylesheet" media="only screen and (max-width: 854px)" href="{{ media }}/mobile.css">
 		<link rel="stylesheet" href="{{ media }}/aether.css">
@@ -61,7 +71,8 @@
 				<button type="button" class="ae-burger" id="ae-burger" aria-label="{{ _('Navigation') }}" aria-controls="ae-side" aria-expanded="false"><i></i><i></i><i></i></button>
 				<div class="ae-title" id="ae-title">{{ dispatched?.title ? striptags(_(dispatched.title)) : '' }}</div>
 				<div id="indicators"></div>
-				<button type="button" class="ae-jump" id="ae-jump"><span>Quick jump</span><kbd>Ctrl K</kbd></button>
+				<button type="button" class="ae-mode" id="ae-mode"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g><path class="moon" d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg></button>
+				<button type="button" class="ae-jump" id="ae-jump"><span>{{ _('Quick jump') }}</span><kbd>Ctrl K</kbd></button>
 			</div>
 
 			<div id="maincontent" class="container">
