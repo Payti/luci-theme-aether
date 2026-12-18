@@ -717,9 +717,12 @@ return baseclass.extend({
 			for (let i = 0; i < 8; i++)
 				pic.appendChild(svg('path', { d: `M${29.5 + i * 3} 25v7`, stroke: up ? 'var(--ae-pin)' : 'var(--ae-pin-off)', 'stroke-width': 1.3 }));
 
-			pic.appendChild(svg('rect', { x: 13, y: 9, width: 9, height: 5, rx: 1.5, fill: color }));
+			/* the usual jack lights: green is link and blinks with traffic,
+			 * orange is speed, lit from gigabit up */
+			const led = pic.appendChild(svg('rect', { x: 13, y: 9, width: 9, height: 5, rx: 1.5, fill: up ? UP : 'var(--ae-jack-off)' }));
 
-			const led = pic.appendChild(svg('rect', { x: 58, y: 9, width: 9, height: 5, rx: 1.5, fill: up ? AMBER : 'var(--ae-jack-off)' }));
+			pic.appendChild(svg('rect', { x: 58, y: 9, width: 9, height: 5, rx: 1.5, fill: up && speed >= 1000 ? AMBER : 'var(--ae-jack-off)' }));
+
 			const down = pic.appendChild(svg('circle', { cx: 38, r: 2.4, fill: isWan ? UP : DOWN, opacity: 0 }));
 			const back = pic.appendChild(svg('circle', { cx: 42, r: 2.4, fill: isWan ? DOWN : UP, opacity: 0 }));
 			const num = E('small', {}, [ up ? '' : _('no link') ]);
@@ -802,7 +805,7 @@ return baseclass.extend({
 			const busy = this.level(Math.max(rx, tx), top), on = this.motion && Math.max(rx, tx) > 500;
 
 			p.phase += dt * (1 + busy * 4);
-			p.led.setAttribute('opacity', on ? (.35 + .65 * (Math.sin(p.phase * 6.283) > 0)).toFixed(2) : .5);
+			p.led.setAttribute('opacity', on ? (.25 + .75 * (Math.sin(p.phase * 6.283) > 0)).toFixed(2) : 1);
 
 			/* towards the device leaves a LAN jack, but enters the WAN one */
 			for (const [ dot, bits, key, out ] of [ [ p.down, p.id == 'net' ? tx : rx, 'a', 1 ], [ p.back, p.id == 'net' ? rx : tx, 'b', -1 ] ]) {

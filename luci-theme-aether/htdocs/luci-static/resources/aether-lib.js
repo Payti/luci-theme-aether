@@ -84,10 +84,13 @@ return baseclass.extend({
 		return { f: (v) => Math.max(0, Math.min(1, (v - min) / (max - min))), marks };
 	},
 
+	/* extra seconds of history to keep, so a paused graph can be redrawn */
+	keep: 0,
+
 	push(hist, sample, window) {
 		hist.push(sample);
 
-		while (hist.length > 2 && hist[1].t < sample.t - (window || WINDOW) - 8)
+		while (hist.length > 2 && hist[1].t < sample.t - (window || WINDOW) - 8 - this.keep)
 			hist.shift();
 	},
 

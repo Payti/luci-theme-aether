@@ -11,6 +11,10 @@ builds, all from 17 December 2026.
   tall network map.
 - Realtime Graphs > Wireless: one device card per radio, with the count for each
   Wi-Fi name listed in it.
+- Realtime Graphs: Pause holds the graph still. Before, it kept stepping with
+  each new reading.
+- Ports: the lights follow the common layout. Green is link and blinks with
+  traffic, orange is lit from gigabit up.
 
 ## 0.5.1
 

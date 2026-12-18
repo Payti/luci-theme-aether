@@ -268,6 +268,7 @@ const pages = {
 					sel = i.id;
 					lib.store('link', sel);
 					mark();
+					document.dispatchEvent(new CustomEvent('aether-pick'));
 				})));
 			}
 
@@ -625,19 +626,23 @@ return view.extend({
 
 	render() {
 		const p = this.page, big = canvas(p.title), legend = E('div', { 'class': 'ae-legend' });
-		let motion = lib.load('motion', 'on') != 'off', read = 0;
+		let motion = true, read = 0, held = 0;
+
+		const clock = () => now() - (p.lag || 1.25);
 
 		const pause = E('button', {
 			'type': 'button', 'class': 'ae-motion',
 			'click': () => {
+				/* holds the picture at this moment; readings go on behind it */
+				held = clock();
 				motion = !motion;
-				lib.store('motion', motion ? 'on' : 'off');
+				lib.keep = motion ? 0 : 600;
 				pause.textContent = motion ? _('Pause') : _('Play');
 			}
-		}, [ motion ? _('Pause') : _('Play') ]);
+		}, [ _('Pause') ]);
 
 		const draw = () => {
-			const t = now() - (motion ? (p.lag || 1.25) : 0), lanes = p.lanes();
+			const t = motion ? clock() : held, lanes = p.lanes();
 
 			const wide = big.clientWidth >= 620;
 
@@ -664,10 +669,12 @@ return view.extend({
 		p.every.slice().reverse().reduce((q, [ fn ]) => q.then(fn), Promise.resolve()).catch((err) => console.error('aether', err));
 
 		for (const [ fn, seconds ] of p.every)
-			poll.add(() => fn().then(() => { if (!motion) draw(); }), seconds);
+			poll.add(fn, seconds);
 
 		requestAnimationFrame(frame);
 		document.addEventListener('aether-mode', draw);
+		document.addEventListener('aether-pick', draw);
+		new ResizeObserver(draw).observe(big);
 
 		const stream = card(p.title, [ ...(p.extra ? [ p.extra(draw) ] : []), pause ], [ legend, box(big) ]);
 
