@@ -29,7 +29,8 @@ const callSensors = rpc.declare({ object: 'luci.aether', method: 'sensors', expe
 const callHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
 const callHosts = rpc.declare({ object: 'luci.aether', method: 'hosts', expect: { hosts: {} } });
 
-const MOTION_KEY = 'aether.motion';
+/* not 'aether.motion': up to 0.5.2-r1 pausing a graph page stored that too */
+const MOTION_KEY = 'aether.overview.motion';
 
 /* The dots are data, not decoration, so they run even when the desktop has
  * animations turned off; the pause button stops them and is remembered. */

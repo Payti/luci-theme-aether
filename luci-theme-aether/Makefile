@@ -14,7 +14,7 @@ LUCI_MAINTAINER:=mindwolf80 <175895365+mindwolf80@users.noreply.github.com>
 LUCI_URL:=https://github.com/mindwolf80/luci-theme-aether
 
 PKG_VERSION:=0.5.2
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=Apache-2.0
 
 # csstidy breaks modern CSS (calc, :has), so ship it as written.
