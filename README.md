@@ -39,10 +39,33 @@ See the [changelog](CHANGELOG.md) for what each version added.
 
 ## Install
 
+### From the feed (recommended)
+
+On the router:
+
+    wget -O /tmp/aether.sh https://mindwolf80.github.io/luci-theme-aether/setup.sh
+    sh /tmp/aether.sh
+
+[setup.sh](feed/setup.sh) adds the feed and its public key, installs the theme,
+and keeps both files through a firmware upgrade. To update later:
+
+    apk update && apk upgrade luci-theme-aether
+
+A firmware upgrade removes added packages. The feed stays, so
+`apk update && apk add luci-theme-aether` puts the theme back.
+
+To remove the feed, delete its line from
+`/etc/apk/repositories.d/customfeeds.list`, the key
+`/etc/apk/keys/aether-feed.pem`, and both paths from `/etc/sysupgrade.conf`.
+
+### By hand
+
 Download the `.apk` from the Releases page, then:
 
     scp -O luci-theme-aether-*.apk root@192.168.1.1:/tmp/
     ssh root@192.168.1.1 'apk add --allow-untrusted /tmp/luci-theme-aether-*.apk'
+
+### Select it
 
 Installing only registers the theme. Select it under System > System >
 Language and Style, or:
