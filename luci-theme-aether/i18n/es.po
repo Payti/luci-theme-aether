@@ -366,6 +366,9 @@ msgstr "Recargar %s"
 msgid "Reload or restart a service"
 msgstr "Recargar o reiniciar un servicio"
 
+msgid "Reserve address"
+msgstr "Reservar dirección"
+
 msgid "Restart %s"
 msgstr "Reiniciar %s"
 

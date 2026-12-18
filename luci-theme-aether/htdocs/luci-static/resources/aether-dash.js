@@ -1149,6 +1149,10 @@ return baseclass.extend({
 
 			if (host.expires > 0)
 				rows.push([ _('Lease left'), '%t'.format(host.expires) ]);
+
+			/* static leases are the first thing on that page */
+			href = L.url('admin/network/dhcp');
+			action = _('Reserve address');
 		}
 		else if (grp) {
 			const d = this.model.devs[grp.dev], ap = aps.find((a) => a.dev == grp.dev);

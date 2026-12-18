@@ -22,7 +22,7 @@ Recorded with demo data. The real pages run smoother than these GIFs.
 
 ## What it changes
 
-- **Overview**: summary cards, ports with link details on hover, Wi-Fi signal
+- **Overview**: summary cards, ports, Wi-Fi signal
   and airtime, a clickable network map, internet speed gauge, temperatures.
 - **Status > Realtime Graphs**: load, bandwidth, wireless (with a suggested
   2.4 GHz channel), connections and temperature as moving ribbon graphs.

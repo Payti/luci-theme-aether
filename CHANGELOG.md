@@ -3,6 +3,11 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.5.3
+
+- Network map: a device's details now link to LuCI's DHCP page, where it can be
+  given a fixed address and a name.
+
 ## 0.5.2
 
 - Wi-Fi signal tile: device names move aside for each other instead of
