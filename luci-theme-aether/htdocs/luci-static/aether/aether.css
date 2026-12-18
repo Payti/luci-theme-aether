@@ -707,6 +707,8 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-peaks { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .ae-peaks em { font-style: normal; color: var(--ae-muted); }
 .ae-info { flex: 1; margin: 8px 0 10px; }
+/* beside a tall map the gauge and the facts stay in view while it scrolls */
+.ae-follow { position: sticky; top: 72px; }
 .ae-mini[hidden] { display: none; }
 .ae-speed .ae-readout b { font-size: 30px; }
 .ae-speed .ae-readout > :last-child b { font-size: 21px; }

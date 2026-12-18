@@ -434,15 +434,23 @@ const pages = {
 
 			prev = { t, st: cur };
 			list.replaceChildren(table([ _('Device'), _('Network'), _('Signal'), _('Above noise'), _('Link rate'), _('Traffic now') ], rows, _('No devices on Wi-Fi')));
-			cards.replaceChildren(...aps.flatMap((ap, i) => {
-				const a = stat(lib.BANDS[ap.band] || ap.ssid), b = stat(_('%s airtime').format(lib.BANDS[ap.band] || ap.ssid)), pct = air[ap.dev]?.pct;
 
-				a.set(N_(got[i].length, '%d device', '%d devices').format(got[i].length), _('ch %s • %s MHz • %s').format(ap.channel || '?', (ap.htmode || '').replace(/\D/g, '') || '20', ap.ssid), 100, lib.BAND_RGB[ap.band]);
+			/* one pair per radio: its networks share the channel and the airtime */
+			const radios = {};
+
+			aps.forEach((ap, i) => (radios[ap.radio] ||= []).push({ ap, n: got[i].length }));
+
+			cards.replaceChildren(...Object.values(radios).flatMap((nets) => {
+				const ap = nets[0].ap, band = lib.BANDS[ap.band] || ap.ssid, count = nets.reduce((sum, x) => sum + x.n, 0);
+				const a = stat(band), b = stat(_('%s airtime').format(band)), pct = nets.map((x) => air[x.ap.dev]?.pct).find((v) => v != null);
+
+				a.set(N_(count, '%d device', '%d devices').format(count),
+					_('ch %s • %s MHz • %s').format(ap.channel || '?', (ap.htmode || '').replace(/\D/g, '') || '20',
+						nets.length > 1 ? nets.map((x) => '%s (%d)'.format(x.ap.ssid, x.n)).join(', ') : ap.ssid), 100, lib.BAND_RGB[ap.band]);
 				b.set(pct == null ? '–' : _('%d%% busy').format(pct), pct == null ? _('measuring') : pct < 30 ? _('clear', 'airtime') : pct < 60 ? _('moderate, neighbours count too') : _('crowded, neighbours count too'), pct,
 					pct < 30 ? lib.UP : pct < 60 ? 'amber' : 'rose');
 
-				/* networks on one radio share its airtime: shown once */
-				return aps.findIndex((x) => x.radio == ap.radio) == i ? [ a.node, b.node ] : [ a.node ];
+				return [ a.node, b.node ];
 			}));
 		};
 

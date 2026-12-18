@@ -3,6 +3,15 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.5.2
+
+- Wi-Fi signal tile: device names move aside for each other instead of
+  overlapping.
+- Overview: the speed gauge and details stay in view while you scroll past a
+  tall network map.
+- Realtime Graphs > Wireless: one device card per radio, with the count for each
+  Wi-Fi name listed in it.
+
 ## 0.5.1
 
 - Light mode. The button beside Quick jump switches between dark and light, and

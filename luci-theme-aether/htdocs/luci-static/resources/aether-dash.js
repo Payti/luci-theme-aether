@@ -194,10 +194,12 @@ return baseclass.extend({
 					this.topo
 				]),
 				E('div', { 'class': 'ae-card' }, [
-					this.head,
-					E('div', { 'class': 'ae-speed', 'style': 'position:relative;height:218px' }, [ this.gauge, this.legend ]),
-					this.info,
-					this.miniBox
+					E('div', { 'class': 'ae-follow' }, [
+						this.head,
+						E('div', { 'class': 'ae-speed', 'style': 'position:relative;height:218px' }, [ this.gauge, this.legend ]),
+						this.info,
+						this.miniBox
+					])
 				])
 			]),
 			this.tempCard = E('div', { 'class': 'ae-card ae-tempcard', 'hidden': '' }, [
@@ -559,7 +561,7 @@ return baseclass.extend({
 			return;
 		}
 
-		const slice = Math.PI / aps.length, seen = {};
+		const slice = Math.PI / aps.length, seen = {}, labels = [];
 
 		aps.forEach((ap, i) => {
 			const a0 = Math.PI + slice * i, rgb = lib.rgb(BAND_RGB[ap.band] || 'cyan');
@@ -617,15 +619,15 @@ return baseclass.extend({
 
 				if (list.length <= 6 || mac == this.sel) {
 					const name = clip((known.name || '').replace(/\..*$/, '') || known.ip || mac, 14);
-					const half = g.measureText(name).width / 2;
 
-					g.fillStyle = text;
-					g.fillText(name, Math.max(half + 2, Math.min(w - half - 2, x)), Math.max(10, y - rad - 6));
+					labels.push({ name, spot, x, y, rad, half: g.measureText(name).width / 2 });
 				}
 
 				this.hits.push({ id: mac, x, y });
 			});
 		});
+
+		this.placeLabels(g, labels, w, cy, text);
 
 		for (const mac in this.spots)
 			if (!seen[mac])
@@ -633,6 +635,46 @@ return baseclass.extend({
 
 		g.fillStyle = `rgb(${lib.rgb('green')})`;
 		g.beginPath(); g.arc(cx, cy, 5, Math.PI, 0); g.fill();
+	},
+
+	/* names beside their dots, clear of each other. A name keeps its side for
+	 * as long as it fits there, so it does not hop about while dots glide */
+	placeLabels(g, labels, w, floor, color) {
+		const boxes = labels.map((l) => ({ of: l, x0: l.x - l.rad, x1: l.x + l.rad, y0: l.y - l.rad, y1: l.y + l.rad }));
+		const sides = [ [ 0, -1 ], [ 1, 0 ], [ -1, 0 ], [ 0, 1 ], [ 1, -1 ], [ -1, -1 ], [ 0, -2 ], [ 1, 1 ], [ -1, 1 ] ];
+
+		g.fillStyle = color;
+
+		for (const l of labels) {
+			const at = (n) => {
+				const [ sx, sy ] = sides[n], gap = l.rad + 4;
+				const x = Math.max(l.half + 2, Math.min(w - l.half - 2, l.x + sx * (l.half + (sy ? 2 : gap))));
+				const y = Math.max(6, l.y + (sy ? Math.sign(sy) * (gap + 5) + (Math.abs(sy) - 1) * Math.sign(sy) * 11 : 0));
+				const b = { n, x, y, x0: x - l.half - 1, x1: x + l.half + 1, y0: y - 5, y1: y + 5 };
+
+				/* how much of it would be covered, or fall below the base line */
+				b.cost = boxes.reduce((sum, o) => o.of == l && !o.name ? sum
+					: sum + Math.max(0, Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0)) * Math.max(0, Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0)), 0)
+					+ Math.max(0, b.y1 - floor) * 100;
+
+				return b;
+			};
+			let best = at(l.spot.side || 0);
+
+			for (let n = 0; n < sides.length && best.cost > 0; n++) {
+				const b = at(n);
+
+				if (b.cost < best.cost)
+					best = b;
+			}
+
+			l.spot.side = best.n;
+			boxes.push(Object.assign(best, { name: true }));
+			g.textBaseline = 'middle';
+			g.fillText(l.name, best.x, best.y);
+		}
+
+		g.textBaseline = 'alphabetic';
 	},
 
 	pickSpot(ev) {

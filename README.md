@@ -5,6 +5,8 @@ value shown is read from the router.
 
 ![Overview page with live network map, ports, Wi-Fi signal and speed gauge](screenshots/aether-overview.gif)
 
+![Switching from dark to light mode](screenshots/aether-light.gif)
+
 <details open>
 <summary>Realtime graphs</summary>
 
