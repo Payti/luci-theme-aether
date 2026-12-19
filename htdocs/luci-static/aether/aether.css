@@ -448,7 +448,7 @@ pre, #syslog { background: var(--ae-code); border: 1px solid var(--ae-line); bor
 
 /* ---- tables ---- */
 
-.table .th, .table .td { padding: 9px 10px; }
+.table .th, .table .td { padding: 9px 10px; overflow-wrap: anywhere; }
 
 .table .tr.table-titles .th,
 .table .cbi-section-table-titles .th {
@@ -655,7 +655,7 @@ input[type="checkbox"], input[type="radio"] { --fg-color: var(--ae-cyan); }
 
 .cbi-progressbar { height: 8px; background: rgba(var(--ae-over-rgb), .07); border: 0; border-radius: 99px; }
 .cbi-progressbar > div { border-radius: 99px; background: linear-gradient(90deg, var(--primary-color-low), var(--ae-cyan)); }
-.cbi-progressbar::before { font-family: var(--font-mono); font-size: 12px; }
+.cbi-progressbar::before { right: 0; font-family: var(--font-mono); font-size: 12px; }
 
 .cbi-filebrowser, .cbi-filebrowser > *, .cbi-filebrowser .upload { border-color: var(--ae-line); }
 .cbi-filebrowser > ul > li:hover { background: rgba(var(--ae-cyan-rgb), .06); }
