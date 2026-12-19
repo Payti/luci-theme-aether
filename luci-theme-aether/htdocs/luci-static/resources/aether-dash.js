@@ -525,7 +525,8 @@ return baseclass.extend({
 		this.legend.style.top = cy + 'px';
 	},
 
-	/* Wi-Fi devices around the router: distance is signal strength, ripples
+	/* Wi-Fi devices around the router: distance is signal strength, color is
+	 * the band (zones already show strong/fair/weak), ripples
 	 * are the network's traffic. One slice per network. */
 	drawWifi(t) {
 		const s = this.surface(this.wifi), aps = this.model?.aps;
@@ -611,7 +612,7 @@ return baseclass.extend({
 				seen[mac] = true;
 
 				const x = cx + Math.cos(spot.a) * spot.d, y = cy + Math.sin(spot.a) * spot.d;
-				const tone = lib.rgb(lib.signal(st.signal)), rad = 4 + lvl(this.hists[mac] || []) * 5;
+				const tone = rgb, rad = 4 + lvl(this.hists[mac] || []) * 5;
 				const glow = g.createRadialGradient(x, y, 0, x, y, rad * 3);
 
 				glow.addColorStop(0, `rgba(${tone},.67)`);
