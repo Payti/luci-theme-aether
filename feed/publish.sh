@@ -23,6 +23,11 @@ for tag in $(gh release list -R "$REPO" --exclude-drafts --exclude-pre-releases 
 	mkdir "$W/dl"
 	gh release download "$tag" -R "$REPO" -D "$W/dl" -p '*.apk' -p sha256sums
 	(cd "$W/dl" && sha256sum -c sha256sums)
+	# sha256sum -c ignores files it does not list; never sign those
+	for f in "$W"/dl/*.apk; do
+		awk -v f="${f##*/}" '$2 == f { n = 1 } END { exit !n }' "$W/dl/sha256sums" ||
+			{ echo "$tag: ${f##*/} is not in sha256sums" >&2; exit 1; }
+	done
 	mv "$W"/dl/*.apk "$W/"
 	rm -r "$W/dl"
 done
