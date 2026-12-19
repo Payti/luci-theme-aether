@@ -9,8 +9,8 @@
 set -e
 P=$(cd "$(dirname "$0")/.." && pwd)
 REPO=${REPO:-mindwolf80/luci-theme-aether}
-APK=${APK:-$HOME/projects/luci-theme-inset/sdk/staging_dir/host/bin/apk}
-KEY=${KEY:-$HOME/.secrets/aether-feed/private-key.pem}
+APK=${APK:?set APK to the OpenWrt apk host tool}
+KEY=${KEY:?set KEY to the feed signing private key}
 PUB=$P/feed/aether-feed.pem
 KEEP=3		# releases offered, newest first
 
