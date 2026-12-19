@@ -243,6 +243,12 @@ return view.extend({
 			const rows = saved.split('\n').flatMap((line, i) => {
 				const t = parse(line);
 
+				/* crond may still run what the page cannot read, so never hide it */
+				if (!t && line.trim() && !/^\s*#/.test(line))
+					return [ E('div', { 'class': 'ae-task' }, [
+						E('div', {}, [ E('strong', {}, [ _('A line this page cannot read') ]), E('div', {}, [ _('It may still run. Change it in the text below.') ]), E('code', {}, [ line.trim() ]) ])
+					]) ];
+
 				return t ? [ E('div', { 'class': 'ae-task' + (t.on ? '' : ' off') }, [
 					E('div', {}, [ E('strong', {}, [ nameOf(t.cmd) ]), E('div', {}, [ explain(t.f) + (t.on ? '' : ' ' + _('(off)')) ]), E('code', {}, [ t.f.join(' ') + ' ' + t.cmd ]) ]),
 					E('button', { 'type': 'button', 'class': 'cbi-button', 'click': () => change(i, t.on ? '#' + line.trim() : line.replace(/^\s*#\s*/, ''), t.on ? _('Task turned off.') : _('Task turned on.')) }, [ t.on ? _('Turn off') : _('Turn on') ]),
