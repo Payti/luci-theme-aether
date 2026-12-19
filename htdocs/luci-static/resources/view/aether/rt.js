@@ -603,7 +603,7 @@ const pages = {
 				: [ 40, 60, 80, 100 ].map((c) => [ c, c + '°' ])),
 			lanes: () => order.slice(0, 8).map((id) => sensors.find((s) => s.id == id)).filter((s) => s).map((s) => ({
 				key: 'v', label: s.name, hist: hists[s.id], heat: (c) => lib.heat(c),
-				tag: (v) => [ s.name, lib.temp(v), _('low %s  high %s').format(short(range[s.id][0]), short(range[s.id][1])) ]
+				tag: (v) => [ s.name, lib.temp(v), _('low %s high %s').format(short(range[s.id][0]), short(range[s.id][1])) ]
 			})),
 			/* on a phone the tags move above the graph */
 			format: (v, l) => l.tag(v).slice(1).join('  '),

@@ -88,10 +88,12 @@ Needs an OpenWrt 25.12 SDK with the LuCI feed installed. The package lands in
 
 ## Languages
 
-English and Spanish. The theme follows LuCI's language, so Spanish needs LuCI's
-own Spanish pack (`luci-i18n-base-es`). To add a language, copy
-`luci-theme-aether/i18n/es.po` to your language code and translate the `msgstr`
-lines. `build.sh` picks it up.
+English, Spanish and Simplified Chinese. Translations use LuCI's standard
+`po/<language>/aether.po` layout and build as separate `luci-i18n-aether-*`
+packages. The theme follows LuCI's language, so a translation also needs LuCI's
+own language pack (for example `luci-i18n-base-zh-cn` for Simplified Chinese).
+To add a language, copy `po/templates/aether.pot` to your language directory
+and translate the `msgstr` lines. `build.sh` picks it up.
 
 ## Tested on
 
