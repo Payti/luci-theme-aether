@@ -492,13 +492,14 @@ const pages = {
 		let conns = [], wantNames = false, asking = false;
 
 		const nameOf = (ip) => names[ip] || (wantNames && dns[ip]) || ip;
+		const labelOf = (ip) => wantNames ? (names[ip] || dns[ip] || ip) : ip;
 		const show = () => {
 			const words = find.value.toLowerCase().split(/\s+/).filter((w) => w);
 			const rows = conns.map((c) => [
 				'%s %s'.format((c.layer4 || '?').toUpperCase(), c.layer3 == 'ipv6' ? 'v6' : 'v4'),
-				nameOf(c.src) + (c.sport ? ' : ' + c.sport : ''), nameOf(c.dst) + (c.dport ? ' : ' + c.dport : ''),
+				labelOf(c.src) + (c.sport ? ' : ' + c.sport : ''), labelOf(c.dst) + (c.dport ? ' : ' + c.dport : ''),
 				'%1024.1mB'.format(c.bytes || 0), c
-			]).filter((r) => words.every((w) => (r.slice(0, 3).join(' ') + ' ' + r[4].src + ' ' + r[4].dst).toLowerCase().includes(w)));
+			]).filter((r) => words.every((w) => (r.slice(0, 3).join(' ') + ' ' + r[4].src + ' ' + r[4].dst + ' ' + (names[r[4].src] || '') + ' ' + (names[r[4].dst] || '')).toLowerCase().includes(w)));
 
 			list.replaceChildren(table([ _('Type'), _('From'), _('To'), _('Moved') ], rows.slice(0, 100).map((r) => r.slice(0, 4)), _('Nothing matches')),
 				E('div', { 'class': 'ae-sub' }, [ rows.length > 100 ? _('Showing the 100 largest of %d').format(rows.length) : N_(rows.length, '%d connection', '%d connections').format(rows.length) ]));
