@@ -64,8 +64,10 @@ To remove the feed, delete its line from
 
 ### By hand
 
-Download the `.apk` from the Releases page, then:
+Download the `.apk` and `sha256sums` from the Releases page, check them, then
+copy the package over:
 
+    sha256sum -c sha256sums
     scp -O luci-theme-aether-*.apk root@192.168.1.1:/tmp/
     ssh root@192.168.1.1 'apk add --allow-untrusted /tmp/luci-theme-aether-*.apk'
 
