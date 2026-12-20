@@ -3,11 +3,14 @@
 'require fs';
 'require poll';
 'require rpc';
+'require uci';
+'require ui';
 'require aether-lib as lib';
 'require aether-tiles as tiles';
 
 /* Aether theme: live header for Status -> Overview.
- * Everything shown is read from the router; nothing here writes. */
+ * Everything shown is read from the router. The one write is "Reserve
+ * address", which stages a DHCP host the same way LuCI's lease table does. */
 
 const SLOW = 3;          /* seconds between status refreshes; traffic is read every second */
 const WINDOW = 45;       /* seconds of traffic in the stream */
@@ -74,6 +77,33 @@ const BANDS = lib.BANDS, BAND_RGB = lib.BAND_RGB;
 
 /* only the local domain is dropped, so cam.garage.lan stays cam.garage */
 const hostName = (name) => (name || '').replace(/\.(lan|local|localdomain|home|home\.arpa|internal)$/i, '');
+
+/* "WPA2/WPA3 PSK/SAE" from iwinfo's encryption object */
+function security(enc) {
+	if (!enc?.enabled)
+		return enc ? _('open') : null;
+
+	const wpa = (enc.wpa || []).map((v) => v == 1 ? 'WPA' : 'WPA' + v).join('/');
+	const auth = (enc.authentication || []).map((a) => a.toUpperCase()).join('/');
+
+	return [ wpa || (enc.wep ? 'WEP' : null), auth ].filter(Boolean).join(' ') || _('encrypted');
+}
+
+/* "866.7 Mbit/s, 80 MHz, HE-MCS 9" from one direction of an assoclist entry */
+function rateText(r) {
+	if (!r?.rate)
+		return null;
+
+	const bits = [ '%.1f Mbit/s'.format(r.rate / 1000) ];
+
+	if (r.mhz)
+		bits.push(r.mhz + ' MHz');
+
+	if (r.mcs != null)
+		bits.push((r.eht ? 'EHT-' : r.he ? 'HE-' : r.vht ? 'VHT-' : '') + 'MCS ' + r.mcs + (r.nss ? ' ×' + r.nss : ''));
+
+	return bits.join(', ');
+}
 
 function clip(s, n) {
 	return s.length > n ? s.substr(0, n - 1) + '…' : s;
@@ -229,7 +259,7 @@ return baseclass.extend({
 		view.parentNode.insertBefore(root, view);
 
 		/* tag the stock sections so the stylesheet can pair them up */
-		const names = { [_('System')]: 'system', [_('Memory')]: 'memory', [_('Storage')]: 'storage', [_('Port status')]: 'ports', [_('Temperature')]: 'temps' };
+		const names = { [_('System')]: 'system', [_('Memory')]: 'memory', [_('Storage')]: 'storage', [_('Port status')]: 'ports', [_('Temperature')]: 'temps', [_('Wireless')]: 'wifi' };
 		const tag = () => {
 			const found = view.querySelectorAll(':scope > .cbi-section');
 
@@ -350,14 +380,22 @@ return baseclass.extend({
 			safe(fs.read('/proc/stat'), ''),
 			safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'), ''),
 			safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'), ''),
-			safe(fs.trimmed('/sys/devices/virtual/thermal/thermal_zone0/temp'), '')
+			safe(fs.trimmed('/sys/devices/virtual/thermal/thermal_zone0/temp'), ''),
+			safe(uci.load('dhcp'), null)
 		]);
 		const aps = [];
 
 		for (const r in wifi)
 			for (const i of (wifi[r].interfaces || []))
-				if (i.ifname && devs[i.ifname])
-					aps.push({ radio: r, mhz: i.iwinfo?.frequency, channel: wifi[r].iwinfo?.channel, htmode: wifi[r].config?.htmode, dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname });
+				if (i.ifname && devs[i.ifname]) {
+					const iw = i.iwinfo || {}, rw = wifi[r].iwinfo || {};
+
+					aps.push({
+						radio: r, mhz: iw.frequency, channel: rw.channel, htmode: wifi[r].config?.htmode, dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname,
+						bssid: iw.bssid, mode: iw.mode, security: security(iw.encryption), txpower: rw.txpower, noise: rw.noise ?? iw.noise,
+						hardware: rw.hardware?.name, modes: rw.hwmodes_text, country: rw.country
+					});
+				}
 
 		await Promise.all(aps.map((ap) => safe(callAssoc(ap.dev), []).then((l) => { ap.stations = l; })));
 		await Promise.all(aps.map((ap) => safe(callSurvey(ap.dev), []).then((l) => this.measureAir(ap, l))));
@@ -389,7 +427,17 @@ return baseclass.extend({
 			known[mac.toLowerCase()] = { name: hints[mac].name, ip: hints[mac].ipaddrs?.[0] };
 
 		for (const l of (leases.dhcp_leases || []))
-			known[(l.macaddr || '').toLowerCase()] = { name: l.hostname, ip: l.ipaddr, expires: l.expires };
+			known[(l.macaddr || '').toLowerCase()] = { name: l.hostname, ip: l.ipaddr, expires: l.expires, lease: true };
+
+		/* reserved (static) addresses, from /etc/config/dhcp host sections */
+		for (const h of uci.sections('dhcp', 'host'))
+			for (const mac of L.toArray(h.mac).join(' ').split(/\s+/).filter(Boolean)) {
+				const k = known[mac.toLowerCase()] ||= {};
+
+				k.reserved = h.ip || true;
+				k.name ||= h.name;
+				k.ip ||= h.ip;
+			}
 
 		this.model = { wan, devs, aps, known, table, ifaces };
 		this.builtin = builtin;
@@ -892,7 +940,7 @@ return baseclass.extend({
 			const k = known[mac] || {}, ip = k.ip || table[mac]?.ip;
 
 			return Object.assign({
-				id: mac, mac, ip, expires: k.expires,
+				id: mac, mac, ip, expires: k.expires, lease: !!k.lease, reserved: k.reserved, hostname: k.name,
 				name: hostName(k.name) || ip || mac
 			}, extra);
 		};
@@ -1043,7 +1091,7 @@ return baseclass.extend({
 			return;
 		}
 
-		const key = JSON.stringify([ w, !!this.model.wan, list.map((g) => [ g.id, g.radio, g.name, g.note, g.total, g.upstream, g.hosts.map((h) => [ h.id, h.name, h.ip ]) ]) ]);
+		const key = JSON.stringify([ w, !!this.model.wan, list.map((g) => [ g.id, g.radio, g.name, g.note, g.total, g.upstream, g.hosts.map((h) => [ h.id, h.name, h.ip, !!h.reserved ]) ]) ]);
 
 		/* same picture: only the traffic and signal change */
 		if (key != this.topoKey) {
@@ -1220,6 +1268,13 @@ return baseclass.extend({
 				const hy = top + (i + .5) * row;
 				const hn = box(host.id, hx, hy, host.name, host.ip || '', lib.css('text'), hw);
 
+				/* a reserved address gets a pin in the box's corner */
+				if (host.reserved) {
+					const pin = hn.appendChild(svg('circle', { cx: hx + hw / 2 - 8, cy: hy - bh / 2 + 8, r: 3.5, 'class': 'ae-pin' }));
+
+					pin.appendChild(svg('title', {}, _('Reserved address')));
+				}
+
 				link(host.id, curve(x + bw / 2, gy, hx - hw / 2, hy), hn, hx, hy + 17,
 					{ max: 3, shared: g.wired && !g.uplink && g.total > 1 });
 			});
@@ -1293,7 +1348,7 @@ return baseclass.extend({
 
 		const { wan, aps } = this.model, id = this.sel;
 		const size = (b) => '%1024.1mB'.format(b);
-		let title = '', tag = '', color = '', rows = [], href = null, action = '';
+		let title = '', tag = '', color = '', rows = [], href = null, action = '', reserve = null;
 
 		const grp = list.find((g) => g.id == id);
 		const owner = list.find((g) => g.hosts.some((h) => h.id == id));
@@ -1311,8 +1366,10 @@ return baseclass.extend({
 
 				color = this.signalColor(st.signal);
 				rows.push(
-					[ _('Signal'), '%d dBm (%s)'.format(st.signal, word), color ],
-					[ _('Link rate'), '↓ %d / ↑ %d Mbit/s'.format((st.tx.rate || 0) / 1000, (st.rx.rate || 0) / 1000) ],
+					[ _('Signal'), st.noise ? '%d dBm, noise %d (%s)'.format(st.signal, st.noise, word) : '%d dBm (%s)'.format(st.signal, word), color ],
+					/* the station's rx is what the router sent it */
+					[ _('Down rate'), rateText(st.rx) ],
+					[ _('Up rate'), rateText(st.tx) ],
 					[ _('Connected'), '%t'.format(st.connected_time || 0) ],
 					[ _('Since joining'), '↓ %s  ↑ %s'.format(size(st.tx.bytes), size(st.rx.bytes)) ]);
 			}
@@ -1323,21 +1380,39 @@ return baseclass.extend({
 					rows.push([ _('Traffic'), _('counted for the whole port (%d devices)').format(owner.total) ]);
 			}
 
-			if (host.expires > 0)
-				rows.push([ _('Lease left'), '%t'.format(host.expires) ]);
+			if (host.hostname && hostName(host.hostname) != host.hostname)
+				rows.push([ _('Hostname'), host.hostname ]);
 
-			/* static leases are the first thing on that page */
-			href = L.url('admin/network/dhcp');
-			action = _('Reserve address');
+			rows.push([ _('Address'), host.reserved ? _('reserved')
+				: host.expires > 0 ? _('DHCP, %t left').format(host.expires)
+				: host.lease ? _('DHCP') : (host.ip ? _('set on the device') : null) ]);
+
+			if (host.reserved) {
+				href = L.url('admin/network/dhcp');
+				action = _('Reserved addresses');
+			}
+			else if (host.lease && host.ip && L.hasViewPermission?.() !== false)
+				reserve = host;
+			else {
+				/* static leases are the first thing on that page */
+				href = L.url('admin/network/dhcp');
+				action = _('Reserve address');
+			}
 		}
 		else if (radio) {
 			const busy = this.airtime(radio);
 
 			title = radio.radio;
 			tag = BANDS[radio.band] || 'Wi-Fi';
+			const first = radio.aps[0] || {};
+
 			rows = [
 				[ _('Channel'), '%s (%s)'.format(radio.channel || '?', radio.htmode || '?') ],
 				[ _('Airtime busy'), busy == null ? null : busy + '%' ],
+				[ _('Noise'), first.noise ? first.noise + ' dBm' : null ],
+				[ _('Tx power'), first.txpower != null ? first.txpower + ' dBm' : null ],
+				[ _('Modes'), first.modes ? '802.11' + first.modes : null ],
+				[ _('Hardware'), first.hardware ],
 				[ _('Networks'), radio.aps.map((a) => a.ssid).join(', ') ],
 				[ _('Wi-Fi clients'), String(radio.aps.reduce((n, a) => n + (a.stations || []).length, 0)) ]
 			];
@@ -1356,6 +1431,9 @@ return baseclass.extend({
 
 			if (ap?.channel)
 				rows.push([ _('Channel'), '%s (%s)'.format(ap.channel, ap.htmode || '?') ]);
+
+			if (ap)
+				rows.push([ _('Security'), ap.security ], [ 'BSSID', ap.bssid ], [ _('Mode'), ap.mode ], [ _('Radio'), ap.radio ]);
 
 			if (d?.stats)
 				rows.push([ _('Total'), '↓ %s  ↑ %s'.format(size(d.stats.tx_bytes), size(d.stats.rx_bytes)) ]);
@@ -1387,7 +1465,42 @@ return baseclass.extend({
 			E('dl', {}, rows.filter((r) => r[1]).map((r) => [
 				E('dt', {}, [ r[0] ]), E('dd', r[2] ? { 'style': 'color:' + r[2] } : {}, [ r[1] ])
 			]).flat()),
-			...(href ? [ E('a', { 'href': href }, [ action + ' ›' ]) ] : []));
+			...(href ? [ E('a', { 'href': href }, [ action + ' ›' ]) ] : []),
+			...(reserve ? [ E('div', { 'class': 'ae-inspect-act' }, [
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'title': _('Keep %s for this device').format(reserve.ip),
+					'click': (ev) => this.reserve(reserve, ev)
+				}, [ _('Reserve %s').format(reserve.ip) ])
+			]) ] : []));
+	},
+
+	/* the same as LuCI's lease table: stage a DHCP host, then show the
+	 * pending changes so it is saved with Save & Apply */
+	reserve(host, ev) {
+		ev.currentTarget.classList.add('spinning');
+		ev.currentTarget.disabled = true;
+		ev.currentTarget.blur();
+
+		const cfg = uci.add('dhcp', 'host');
+
+		if (host.hostname)
+			uci.set('dhcp', cfg, 'name', host.hostname);
+
+		uci.set('dhcp', cfg, 'ip', host.ip);
+		uci.set('dhcp', cfg, 'mac', [ host.mac.toLowerCase() ]);
+
+		return uci.save()
+			.then(() => ui.changes.init())
+			.then(() => ui.changes.displayChanges())
+			.then(() => {
+				const k = this.model.known[host.mac] ||= {};
+
+				k.reserved = host.ip;
+				this.topoKey = null;
+				this.drawTopo();
+			})
+			.catch((e) => ui.addNotification(null, E('p', [ _('Could not reserve the address: %s').format(e.message) ]), 'danger'));
 	},
 
 	/* dots per direction and their speed follow the measured rate */

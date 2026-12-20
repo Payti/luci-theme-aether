@@ -736,7 +736,7 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-temps > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 10px; font-size: 12px; color: var(--ae-muted); }
 .ae-temps b { font: 700 17px var(--font-mono); }
 .ae-temps .ae-bar { grid-column: 1 / -1; margin-top: 6px; }
-.ae-dash ~ #view > [data-ae="ports"], .ae-dash ~ #view > [data-ae="temps"] { display: none !important; }
+.ae-dash ~ #view > [data-ae="ports"], .ae-dash ~ #view > [data-ae="temps"], .ae-dash ~ #view > [data-ae="wifi"] { display: none !important; }
 .ae-rt .ae-cards { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .ae-rt .ae-card { margin-bottom: 14px; }
 .ae-rt .ae-cards > .ae-card { margin: 0; }
@@ -792,6 +792,8 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-dot { pointer-events: none; }
 .ae-motion { padding: 1px 9px; background: none; border: 1px solid var(--ae-line); border-radius: 99px; box-shadow: none; color: var(--ae-muted); font-size: 11px; line-height: 16px; }
 .ae-motion:hover { color: var(--ae-text); }
+.ae-pin { fill: var(--ae-violet); stroke: var(--ae-node); stroke-width: 1.5; pointer-events: auto; }
+.ae-inspect-act { margin-top: 8px; }
 .ae-wire { fill: none; stroke: rgb(var(--ae-line-rgb)); stroke-opacity: .38; stroke-width: 2; stroke-linecap: round; transition: stroke .6s; }
 
 /* movable tiles */

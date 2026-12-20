@@ -1288,3 +1288,94 @@ msgstr ""
 
 msgid "It may still run. Change it in the text below."
 msgstr ""
+
+msgid "open"
+msgstr ""
+
+msgid "encrypted"
+msgstr ""
+
+msgid "Reserved address"
+msgstr ""
+
+msgid "Down rate"
+msgstr ""
+
+msgid "Up rate"
+msgstr ""
+
+msgid "Hostname"
+msgstr ""
+
+msgid "Address"
+msgstr ""
+
+msgid "reserved"
+msgstr ""
+
+msgid "DHCP, %t left"
+msgstr ""
+
+msgid "DHCP"
+msgstr ""
+
+msgid "set on the device"
+msgstr ""
+
+msgid "Reserved addresses"
+msgstr ""
+
+msgid "Noise"
+msgstr ""
+
+msgid "Tx power"
+msgstr ""
+
+msgid "Modes"
+msgstr ""
+
+msgid "Hardware"
+msgstr ""
+
+msgid "Security"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Radio"
+msgstr ""
+
+#, c-format
+msgid "Keep %s for this device"
+msgstr ""
+
+#, c-format
+msgid "Reserve %s"
+msgstr ""
+
+#, c-format
+msgid "Could not reserve the address: %s"
+msgstr ""
+
+#, c-format
+msgid "%s uplink"
+msgstr ""
+
+#, c-format
+msgid "air %d%%"
+msgstr ""
+
+#, c-format
+msgid "+%d upstream"
+msgstr ""
+
+msgid "Airtime busy"
+msgstr ""
+
+msgid "Upstream"
+msgstr ""
+
+#, c-format
+msgid "gateway shown, %d more seen through it"
+msgstr ""

@@ -1269,3 +1269,94 @@ msgstr "Una línea que esta página no puede leer"
 
 msgid "It may still run. Change it in the text below."
 msgstr "Puede que se ejecute igualmente. Cámbiela en el texto de abajo."
+
+msgid "open"
+msgstr "abierta"
+
+msgid "encrypted"
+msgstr "cifrada"
+
+msgid "Reserved address"
+msgstr "Dirección reservada"
+
+msgid "Down rate"
+msgstr "Velocidad de bajada"
+
+msgid "Up rate"
+msgstr "Velocidad de subida"
+
+msgid "Hostname"
+msgstr "Nombre de host"
+
+msgid "Address"
+msgstr "Dirección"
+
+msgid "reserved"
+msgstr "reservada"
+
+msgid "DHCP, %t left"
+msgstr "DHCP, quedan %t"
+
+msgid "DHCP"
+msgstr "DHCP"
+
+msgid "set on the device"
+msgstr "configurada en el dispositivo"
+
+msgid "Reserved addresses"
+msgstr "Direcciones reservadas"
+
+msgid "Noise"
+msgstr "Ruido"
+
+msgid "Tx power"
+msgstr "Potencia de transmisión"
+
+msgid "Modes"
+msgstr "Modos"
+
+msgid "Hardware"
+msgstr "Hardware"
+
+msgid "Security"
+msgstr "Seguridad"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Radio"
+msgstr "Radio"
+
+#, c-format
+msgid "Keep %s for this device"
+msgstr "Reservar %s para este dispositivo"
+
+#, c-format
+msgid "Reserve %s"
+msgstr "Reservar %s"
+
+#, c-format
+msgid "Could not reserve the address: %s"
+msgstr "No se pudo reservar la dirección: %s"
+
+#, c-format
+msgid "%s uplink"
+msgstr "enlace %s"
+
+#, c-format
+msgid "air %d%%"
+msgstr "aire %d%%"
+
+#, c-format
+msgid "+%d upstream"
+msgstr "+%d aguas arriba"
+
+msgid "Airtime busy"
+msgstr "Tiempo de aire ocupado"
+
+msgid "Upstream"
+msgstr "Aguas arriba"
+
+#, c-format
+msgid "gateway shown, %d more seen through it"
+msgstr "se muestra la puerta de enlace, %d más detrás de ella"
