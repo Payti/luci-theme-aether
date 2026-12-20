@@ -1373,3 +1373,26 @@ msgstr "%d IPv4, %d IPv6"
 
 msgid "Not on the map"
 msgstr "Fuera del mapa"
+
+msgid "interfaces ›"
+msgstr "interfaces ›"
+
+msgid "up"
+msgstr "activa"
+
+msgid "connected"
+msgstr "conectada"
+
+msgid "waiting for peer"
+msgstr "esperando al par"
+
+msgid "no peers"
+msgstr "sin pares"
+
+#, c-format
+msgid "last handshake %s ago"
+msgstr "último saludo hace %s"
+
+#, c-format
+msgid "up for %s"
+msgstr "activa desde hace %s"

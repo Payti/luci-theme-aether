@@ -3,21 +3,57 @@
 		"description": "Grant read access to the Aether overview counters",
 		"read": {
 			"file": {
-				"/proc/stat": [ "read" ],
-				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
-				"/proc/sys/net/netfilter/nf_conntrack_max": [ "read" ],
-				"/sys/devices/virtual/thermal/thermal_zone0/temp": [ "read" ]
+				"/proc/stat": [
+					"read"
+				],
+				"/proc/sys/net/netfilter/nf_conntrack_count": [
+					"read"
+				],
+				"/proc/sys/net/netfilter/nf_conntrack_max": [
+					"read"
+				],
+				"/sys/devices/virtual/thermal/thermal_zone0/temp": [
+					"read"
+				]
 			},
 			"ubus": {
-				"file": [ "read" ],
-				"iwinfo": [ "assoclist", "scan", "survey" ],
-				"luci": [ "getBuiltinEthernetPorts", "getConntrackList" ],
-				"luci.aether": [ "hosts", "sensors" ],
-				"luci-rpc": [ "getDHCPLeases", "getHostHints", "getNetworkDevices", "getWirelessDevices" ],
-				"network.interface": [ "dump" ],
-				"network.rrdns": [ "lookup" ],
-				"rc": [ "list" ],
-				"system": [ "info" ]
+				"file": [
+					"read"
+				],
+				"iwinfo": [
+					"assoclist",
+					"scan",
+					"survey"
+				],
+				"luci": [
+					"getBuiltinEthernetPorts",
+					"getConntrackList"
+				],
+				"luci.aether": [
+					"hosts",
+					"sensors"
+				],
+				"luci-rpc": [
+					"getDHCPLeases",
+					"getHostHints",
+					"getNetworkDevices",
+					"getWirelessDevices"
+				],
+				"network.interface": [
+					"dump"
+				],
+				"network.rrdns": [
+					"lookup"
+				],
+				"rc": [
+					"list"
+				],
+				"system": [
+					"info"
+				],
+				"luci.wireguard": [
+					"getWgInstances"
+				]
 			}
 		}
 	}

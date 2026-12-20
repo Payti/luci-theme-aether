@@ -888,3 +888,10 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-cron-say strong, .ae-cron-say code { display: block; }
 .ae-cron summary { cursor: pointer; color: var(--ae-muted); font-size: 12px; font-weight: 600; }
 .ae-cron textarea { width: 100%; margin-top: 12px; font: 12px/1.6 var(--font-mono); }
+
+/* VPN tile */
+.ae-vpn { display: grid; gap: 12px; }
+.ae-vpn-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; }
+.ae-vpn-row small { display: block; margin-top: 2px; color: var(--ae-muted); font: 11px var(--font-mono); overflow-wrap: anywhere; }
+.ae-vpn-dot { width: 9px; height: 9px; border-radius: 50%; }
+.ae-vpn-rate { display: grid; gap: 2px; text-align: right; font: 11px var(--font-mono); white-space: nowrap; }

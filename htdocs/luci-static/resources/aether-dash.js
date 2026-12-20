@@ -32,6 +32,12 @@ const callPorts = rpc.declare({ object: 'luci', method: 'getBuiltinEthernetPorts
 const callSensors = rpc.declare({ object: 'luci.aether', method: 'sensors', expect: { sensors: [] } });
 const callHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
 const callHosts = rpc.declare({ object: 'luci.aether', method: 'hosts', expect: { hosts: {} } });
+/* from luci-proto-wireguard; without it WireGuard still shows, minus peers */
+const callWg = rpc.declare({ object: 'luci.wireguard', method: 'getWgInstances', expect: { '': {} } });
+
+/* netifd protocols that are tunnels, and device names of tunnels netifd does not run */
+const VPN_PROTO = { wireguard: 'WireGuard', openvpn: 'OpenVPN', vpnc: 'Cisco VPN', openconnect: 'OpenConnect', pptp: 'PPTP', l2tp: 'L2TP', sstp: 'SSTP', gre: 'GRE', gretap: 'GRE' };
+const VPN_DEV = [ [ /^wg/, 'WireGuard' ], [ /^tailscale/, 'Tailscale' ], [ /^zt/, 'ZeroTier' ], [ /^(ipsec|vti|xfrm)/, 'IPsec' ], [ /^(tun|tap)/, 'OpenVPN' ] ];
 
 /* not 'aether.motion': up to 0.5.2-r1 pausing a graph page stored that too */
 const MOTION_KEY = 'aether.overview.motion';
@@ -190,6 +196,7 @@ return baseclass.extend({
 		this.ports = [];
 		this.portBox = E('div', { 'class': 'ae-ports' });
 		this.tempBox = E('div', { 'class': 'ae-temps' });
+		this.vpnBox = E('div', { 'class': 'ae-vpn' });
 
 		this.topo = E('div', { 'class': 'ae-topo' });
 
@@ -247,6 +254,13 @@ return baseclass.extend({
 					lib.unitSwitch(() => this.showTemps())
 				]),
 				this.tempBox
+			) },
+			{ id: 'vpn', name: 'VPN', size: 12, node: tile(
+				E('div', { 'class': 'ae-label' }, [
+					E('span', {}, [ 'VPN' ]),
+					E('a', { 'href': L.url('admin/network/network') }, [ _('interfaces ›') ])
+				]),
+				this.vpnBox
 			) }
 		], () => {
 			this.drawTopo();
@@ -254,6 +268,7 @@ return baseclass.extend({
 		}) ]);
 
 		tiles.setEmpty('temps', true);
+		tiles.setEmpty('vpn', true);
 
 		const view = document.querySelector('#view');
 		view.parentNode.insertBefore(root, view);
@@ -344,6 +359,9 @@ return baseclass.extend({
 				this.portTip(shown.device);
 
 			this.drawTopo();
+
+			if (this.vpnList?.length)
+				this.showVpn();
 		}
 
 		if (!this.motion)
@@ -372,7 +390,7 @@ return baseclass.extend({
 
 	async tick() {
 		const safe = (p, d) => L.resolveDefault(p, d);
-		const [ devs, wifi, ifaces, info, leases, hints, table, builtin, sensors, stat, count, max, temp ] = await Promise.all([
+		const [ devs, wifi, ifaces, info, leases, hints, table, builtin, sensors, stat, count, max, temp, , wg ] = await Promise.all([
 			safe(callDevices(), {}), safe(callWireless(), {}), safe(callIfaces(), []),
 			safe(callInfo(), {}), safe(callLeases(), {}),
 			safe(callHints(), {}), safe(callHosts(), {}),
@@ -381,7 +399,8 @@ return baseclass.extend({
 			safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'), ''),
 			safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'), ''),
 			safe(fs.trimmed('/sys/devices/virtual/thermal/thermal_zone0/temp'), ''),
-			safe(uci.load('dhcp'), null)
+			safe(uci.load('dhcp'), null),
+			safe(callWg(), {})
 		]);
 		const aps = [];
 
@@ -458,6 +477,8 @@ return baseclass.extend({
 		this.showBands();
 		this.showPorts();
 		this.showTemps();
+		this.wg = wg;
+		this.showVpn();
 		this.drawTopo();
 	},
 
@@ -904,6 +925,77 @@ return baseclass.extend({
 				E('span', {}, [ s.name ]),
 				E('b', { 'style': 'color:' + rgb }, [ lib.temp(s.temp) ]),
 				E('div', { 'class': 'ae-bar' }, [ E('i', { 'style': 'background:%s;width:%d%%'.format(rgb, Math.min(100, s.temp / limit * 100)) }) ])
+			]);
+		}));
+	},
+
+	/* every tunnel the router has: netifd interfaces first, then bare devices */
+	tunnels() {
+		const { ifaces, devs } = this.model, wg = this.wg || {}, out = [], seen = new Set();
+
+		for (const i of ifaces) {
+			if (!VPN_PROTO[i.proto])
+				continue;
+
+			const dev = i.l3_device || i.device || (i.proto == 'wireguard' ? i.interface : null);
+
+			seen.add(dev);
+			out.push({ name: i.interface, kind: VPN_PROTO[i.proto], dev, up: !!i.up, uptime: i.up ? i.uptime : null,
+				ip: i['ipv4-address']?.[0]?.address, wg: wg[dev] });
+		}
+
+		for (const d in devs) {
+			const k = VPN_DEV.find(([ re ]) => re.test(d));
+
+			if (k && !seen.has(d))
+				out.push({ name: d, kind: k[1], dev: d, up: devs[d].up !== false, ip: devs[d].ipaddrs?.[0]?.address, wg: wg[d] });
+		}
+
+		return out.sort((a, b) => L.naturalCompare(a.name, b.name));
+	},
+
+	/* WireGuard is connected when a peer shook hands in the last 3 minutes;
+	 * other tunnels only say whether they are up */
+	vpnState(t) {
+		if (!t.up)
+			return { word: _('down'), color: ROSE };
+
+		if (!t.wg)
+			return { word: _('up'), color: UP };
+
+		const peers = t.wg.peers || [];
+		const last = Math.max(0, ...peers.map((p) => +p.latest_handshake || 0));
+
+		if (last && Date.now() / 1000 - last < 180)
+			return { word: _('connected'), color: UP, last };
+
+		return { word: peers.length ? _('waiting for peer') : _('no peers'), color: AMBER, last };
+	},
+
+	/* the VPN tile only appears when the router has a tunnel */
+	showVpn() {
+		const list = this.model ? this.tunnels() : [];
+
+		this.vpnList = list;
+		this.tiles.setEmpty('vpn', !list.length);
+		this.vpnBox.replaceChildren(...list.map((t) => {
+			const s = this.vpnState(t), r = this.rates[t.dev] || { rx: 0, tx: 0 };
+			const peer = (t.wg?.peers || []).find((p) => p.endpoint && p.endpoint != '(none)');
+			const when = s.last ? _('last handshake %s ago').format('%t'.format(Math.max(0, Math.round(Date.now() / 1000 - s.last))))
+				: t.uptime ? _('up for %s').format('%t'.format(t.uptime)) : null;
+			const where = [ peer ? (peer.name ? peer.name + ' ' : '') + peer.endpoint : null, t.ip ].filter(Boolean).join(' • ');
+
+			return E('div', { 'class': 'ae-vpn-row' }, [
+				E('i', { 'class': 'ae-vpn-dot', 'style': 'background:' + s.color }),
+				E('div', {}, [
+					E('b', {}, [ t.name ]), ' ', E('span', { 'class': 'ae-tag', 'style': 'color:' + s.color }, [ s.word ]),
+					E('small', {}, [ [ t.kind, when ].filter(Boolean).join(' • ') ]),
+					...(where ? [ E('small', {}, [ where ]) ] : [])
+				]),
+				E('span', { 'class': 'ae-vpn-rate' }, [
+					E('span', { 'style': 'color:' + DOWN }, [ '↓ ' + lib.rate(r.rx) ]),
+					E('span', { 'style': 'color:' + UP }, [ '↑ ' + lib.rate(r.tx) ])
+				])
 			]);
 		}));
 	},
@@ -1480,6 +1572,8 @@ return baseclass.extend({
 					[ _('Total'), d?.stats ? '↓ %s  ↑ %s'.format(size(d.stats.rx_bytes), size(d.stats.tx_bytes)) : null ] ];
 			if (id == 'gw')
 				rows.push(...this.leaseRows(list));
+			else
+				rows.push(...(this.vpnList || []).map((t) => [ 'VPN', t.name + ' • ' + this.vpnState(t).word, this.vpnState(t).color ]));
 
 			href = L.url(id == 'gw' ? 'admin/system/system' : 'admin/network/network');
 			action = id == 'gw' ? _('System settings') : _('Interface settings');

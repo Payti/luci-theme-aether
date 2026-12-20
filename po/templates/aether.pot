@@ -1392,3 +1392,26 @@ msgstr ""
 
 msgid "Not on the map"
 msgstr ""
+
+msgid "interfaces ›"
+msgstr ""
+
+msgid "up"
+msgstr ""
+
+msgid "connected"
+msgstr ""
+
+msgid "waiting for peer"
+msgstr ""
+
+msgid "no peers"
+msgstr ""
+
+#, c-format
+msgid "last handshake %s ago"
+msgstr ""
+
+#, c-format
+msgid "up for %s"
+msgstr ""

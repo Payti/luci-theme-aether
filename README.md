@@ -35,6 +35,11 @@ Recorded with demo data. The real pages run smoother than these GIFs.
   2.4 GHz channel), connections and temperature as moving ribbon graphs.
 - **System > Scheduled Tasks**: add, change, pause and remove cron jobs in plain
   words. The crontab can still be edited as text.
+- **VPN**: if the router has a VPN (WireGuard, OpenVPN, Tailscale, ZeroTier
+  and others), a VPN tile shows each tunnel, whether it is connected, and its
+  live traffic. For WireGuard it also shows the peer and the last handshake,
+  which needs `luci-proto-wireguard` (most WireGuard setups already have it).
+  No VPN, no tile.
 - **Dark and light**: switch with the button beside Quick jump. Each browser
   remembers its own choice, and dark is the default.
 - Every other page is stock LuCI, restyled. Ctrl+K jumps to any page.

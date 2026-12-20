@@ -3,6 +3,13 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.4
+
+- New VPN tile on the Overview. It only appears when the router has a VPN, and
+  shows each tunnel, whether it is connected, and its live traffic. WireGuard
+  also shows the peer and the last handshake. The Internet box on the map
+  lists them too. Requested by Bobcat on the forum.
+
 ## 0.6.3
 
 - The network map now shows everything the old Wireless, Network and DHCP
