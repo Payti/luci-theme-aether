@@ -13,7 +13,7 @@ const SLOW = 3;          /* seconds between status refreshes; traffic is read ev
 const WINDOW = 45;       /* seconds of traffic in the stream */
 const LAG = 1.25;        /* the stream runs this far behind, so it can glide between samples */
 const FLOOR = 4;         /* bottom of the fixed log scale: 10^4 = 10 kbps */
-const MAX_HOSTS = 24;    /* devices drawn on the map */
+const WIRED_MAX = 4;     /* devices drawn behind one port (a switch or VMs) */
 const SVG = 'http://www.w3.org/2000/svg';
 const DOWN = lib.css('cyan'), UP = lib.css('green'), AMBER = lib.css('amber'), ROSE = lib.css('rose');
 
@@ -71,6 +71,9 @@ function svg(tag, attrs, text) {
 }
 
 const BANDS = lib.BANDS, BAND_RGB = lib.BAND_RGB;
+
+/* only the local domain is dropped, so cam.garage.lan stays cam.garage */
+const hostName = (name) => (name || '').replace(/\.(lan|local|localdomain|home|home\.arpa|internal)$/i, '');
 
 function clip(s, n) {
 	return s.length > n ? s.substr(0, n - 1) + '…' : s;
@@ -629,7 +632,7 @@ return baseclass.extend({
 				}
 
 				if (list.length <= 6 || mac == this.sel) {
-					const name = clip((known.name || '').replace(/\..*$/, '') || known.ip || mac, 14);
+					const name = clip(hostName(known.name) || known.ip || mac, 14);
 
 					labels.push({ name, spot, x, y, rad, half: g.measureText(name).width / 2 });
 				}
@@ -884,41 +887,80 @@ return baseclass.extend({
 	groups() {
 		const { devs, aps, wan, known, table } = this.model;
 		const parents = Object.values(devs).map((d) => d.parent);
+		const own = new Set(Object.values(devs).map((d) => (d.mac || '').toLowerCase()).filter(Boolean));
 		const person = (mac, extra) => {
 			const k = known[mac] || {}, ip = k.ip || table[mac]?.ip;
 
 			return Object.assign({
 				id: mac, mac, ip, expires: k.expires,
-				name: (k.name || '').replace(/\..*$/, '') || ip || mac
+				name: hostName(k.name) || ip || mac
 			}, extra);
 		};
 		const byName = (a, b) => L.naturalCompare(a.name, b.name) || L.naturalCompare(a.id, b.id);
 
+		/* the port the default gateway is learned on leads upstream: everything
+		 * seen through it lives on the far side, so only the gateway is drawn */
+		const nexthop = wan?.route?.find((r) => r.target == '0.0.0.0' && r.mask == 0)?.nexthop;
+		const gwMac = nexthop && Object.keys(table).find((m) => table[m].ip == nexthop);
+
 		const out = Object.values(devs).filter((d) =>
 			(d.devtype == 'dsa' || d.devtype == 'ethernet') && !d.wireless && d.link?.carrier &&
 			d.master && d.name != wan?.l3_device && !parents.includes(d.name)
-		).sort((a, b) => L.naturalCompare(a.name, b.name)).map((d) => ({
-			id: 'dev:' + d.name, dev: d.name, name: d.name, wired: true, speed: d.link.speed,
-			note: d.link.speed > 0 ? (d.link.speed >= 1000 ? d.link.speed / 1000 + ' GbE' : d.link.speed + ' M') : _('Connected'),
-			hosts: Object.keys(table).filter((m) => table[m].dev == d.name).map((m) => person(m, { wired: true })).sort(byName)
-		}));
+		).sort((a, b) => L.naturalCompare(a.name, b.name)).map((d) => {
+			const rate = d.link.speed > 0 ? (d.link.speed >= 1000 ? d.link.speed / 1000 + ' GbE' : d.link.speed + ' M') : _('Connected');
+			const macs = Object.keys(table).filter((m) => table[m].dev == d.name && !own.has(m));
+			const uplink = gwMac && table[gwMac].dev == d.name;
+			const hosts = (uplink ? [ gwMac ] : macs).map((m) => person(m, { wired: true })).sort(byName);
 
-		for (const ap of aps)
+			return {
+				id: 'dev:' + d.name, dev: d.name, name: d.name, wired: true, speed: d.link.speed, uplink,
+				note: uplink ? _('%s uplink').format(rate) : rate,
+				upstream: uplink ? Math.max(0, macs.length - 1) : 0,
+				total: hosts.length, hosts: hosts.slice(0, WIRED_MAX)
+			};
+		});
+
+		for (const ap of aps) {
+			const hosts = (ap.stations || []).map((st) => person(st.mac.toLowerCase(), { station: st })).sort(byName);
+
 			out.push({
-				id: 'dev:' + ap.dev, dev: ap.dev, name: ap.ssid, note: BANDS[ap.band] || 'Wi-Fi',
-				hosts: (ap.stations || []).map((st) => person(st.mac.toLowerCase(), { station: st })).sort(byName)
+				id: 'dev:' + ap.dev, dev: ap.dev, radio: ap.radio, name: ap.ssid, note: BANDS[ap.band] || 'Wi-Fi',
+				total: hosts.length, hosts
 			});
-
-		/* small groups first, so one crowded switch cannot push the rest out */
-		let room = MAX_HOSTS, left = out.length;
-
-		for (const grp of out.slice().sort((a, b) => a.hosts.length - b.hosts.length)) {
-			grp.total = grp.hosts.length;
-			grp.hosts = grp.hosts.slice(0, Math.max(1, Math.floor(room / left--)));
-			room -= grp.hosts.length;
 		}
 
 		return out;
+	},
+
+	/* one box per radio, each heading the networks it carries */
+	radios(list) {
+		const out = [];
+
+		for (const ap of this.model.aps) {
+			let r = out.find((r) => r.radio == ap.radio);
+
+			if (!r)
+				out.push(r = { id: 'radio:' + ap.radio, radio: ap.radio, band: ap.band, channel: ap.channel, htmode: ap.htmode, aps: [], ssids: [] });
+
+			r.aps.push(ap);
+
+			const g = list.find((g) => g.dev == ap.dev);
+
+			if (g && !r.ssids.includes(g))
+				r.ssids.push(g);
+		}
+
+		return out;
+	},
+
+	airtime(r) {
+		return r.aps.map((a) => this.survey[a.dev]?.pct).find((v) => v != null);
+	},
+
+	radioNote(r) {
+		const busy = this.airtime(r);
+
+		return [ 'ch ' + (r.channel || '?'), busy == null ? null : _('air %d%%').format(busy) ].filter(Boolean).join(' • ');
 	},
 
 	/* one traffic history per item on the map, always as seen by the device:
@@ -968,6 +1010,13 @@ return baseclass.extend({
 		for (const b in bands)
 			push('band:' + b, bands[b]);
 
+		for (const r of this.radios([]))
+			push(r.id, r.aps.reduce((n, ap) => {
+				const x = this.rates[ap.dev] || { rx: 0, tx: 0 };
+
+				return { rx: n.rx + x.tx, tx: n.tx + x.rx };
+			}, { rx: 0, tx: 0 }));
+
 		for (const id in this.hists)
 			if (this.hists[id][this.hists[id].length - 1].t < now - WINDOW * 2)
 				delete this.hists[id];
@@ -994,7 +1043,7 @@ return baseclass.extend({
 			return;
 		}
 
-		const key = JSON.stringify([ w, !!this.model.wan, list.map((g) => [ g.id, g.name, g.note, g.total, g.hosts.map((h) => [ h.id, h.name ]) ]) ]);
+		const key = JSON.stringify([ w, !!this.model.wan, list.map((g) => [ g.id, g.radio, g.name, g.note, g.total, g.upstream, g.hosts.map((h) => [ h.id, h.name, h.ip ]) ]) ]);
 
 		/* same picture: only the traffic and signal change */
 		if (key != this.topoKey) {
@@ -1002,7 +1051,11 @@ return baseclass.extend({
 			this.layout(w, list);
 		}
 
-		const top = this.ceiling(), signal = {};
+		const signal = {};
+
+		for (const r of this.radios(list))
+			if (this.radioNotes?.[r.id])
+				this.radioNotes[r.id].textContent = clip(this.radioNote(r), this.radioNotes[r.id].chars);
 
 		list.forEach((g) => g.hosts.forEach((h) => { signal[h.id] = h.station?.signal; }));
 
@@ -1011,7 +1064,6 @@ return baseclass.extend({
 
 			l.down.bits = r?.rx || 0;
 			l.up.bits = r?.tx || 0;
-			l.path.style.strokeWidth = (1.5 + 6 * this.level(Math.max(l.down.bits, l.up.bits), top)).toFixed(1);
 
 			if (signal[l.id] != null)
 				l.path.style.stroke = this.signalColor(signal[l.id]);
@@ -1029,23 +1081,76 @@ return baseclass.extend({
 		this.inspect(list);
 	},
 
+	/* Internet and router across the top, the wired ports stacked beside the
+	 * router with their devices on the right, then one column per radio with
+	 * its networks hanging below it. Too narrow for the wired stack beside the
+	 * router: it drops into the first column instead */
 	layout(w, list) {
-		const narrow = w < 560;
-		const rows = Math.max(1, list.reduce((n, g) => n + Math.max(1, g.hosts.length + (g.total > g.hosts.length ? 1 : 0)), 0));
-		const row = narrow ? 56 : Math.max(60, Math.min(104, 440 / rows));
-		const head = narrow ? 70 : 0, h = Math.max(narrow ? 0 : 250, rows * row) + head;
+		const row = 60, bh = 48, gap = 18, fan = 46, rad = 10, gut = 16;
+		const bw = Math.max(110, Math.min(150, (w - 2 - fan - gut) / 2.07)), hw = Math.min(160, bw * 1.07);
+		const block = gut + bw + fan + hw;
+		const wired = list.filter((g) => g.wired), radios = this.radios(list).filter((r) => r.ssids.length);
+		const rows = (g) => Math.max(1, g.hosts.length + (g.total > g.hosts.length || g.upstream ? 1 : 0));
+		const wide = w >= bw * 2 + 100 + block;
+
+		/* header: the first port sits on the Internet - router line */
+		const n0 = wide && wired.length ? rows(wired[0]) : 1;
+		const cy = Math.max(26 + bh / 2, 8 + n0 * row / 2);
+		const left = bw / 2 + 1;
+		const routerX = wide ? left + bw + 60 : left + gut, netX = wide ? left : w - bw / 2 - 1;
+		const busX = routerX + bw / 2 + 20, portX = busX + 20 + bw / 2;
+		let at = cy - n0 * row / 2;
+		const ports = [];
+
+		if (wide)
+			for (const g of wired) {
+				ports.push({ g, top: at, n: rows(g), x: portX });
+				at += rows(g) * row + 8;
+			}
+
+		const headH = Math.max(cy + bh / 2, at - 8) + 8;
+
+		/* columns: the wired stack (when narrow) first, then each radio into the shortest */
+		const cols = Math.max(1, Math.min(Math.floor((w + 24) / (block + 24)), radios.length + (wide ? 0 : 1)));
+		const colW = (w - 1) / cols, top = headH + 34, fill = new Array(cols).fill(top);
+		/* each column keeps a gutter on its left for feeds to boxes lower down */
+		const colX = (c) => c * colW + 1 + gut + bw / 2;
+		const first = new Array(cols).fill(true);
+		const place = [];
+
+		if (!wide && wired.length) {
+			for (const g of wired) {
+				ports.push({ g, top: fill[0], n: rows(g), x: colX(0), drop: true, head: first[0] });
+				first[0] = false;
+				fill[0] += rows(g) * row + gap;
+			}
+		}
+
+		for (const r of radios) {
+			const c = fill.indexOf(Math.min(...fill)), y = fill[c];
+			let sy = y + row;
+			const ssids = r.ssids.map((g) => {
+				const p = { g, top: sy, n: rows(g) };
+
+				sy += p.n * row + gap;
+				return p;
+			});
+
+			place.push({ r, x: colX(c), y, ssids, head: first[c] });
+			first[c] = false;
+			fill[c] = sy + gap;
+		}
+
+		const h = Math.max(headH, ...fill) - gap + 6;
 		const root = svg('svg', { width: w, height: h, viewBox: '0 0 %d %d'.format(w, h), role: 'group', 'aria-label': _('Network map') });
 		const wires = root.appendChild(svg('g', {})), dots = root.appendChild(svg('g', {})), nodes = root.appendChild(svg('g', {}));
-		const bw = narrow ? (w - 64) / 2 : Math.min(140, w * .178), bh = 48;
-
-		const x4 = w - bw / 2 - 1, x1 = bw / 2 + 1;
-		const x2 = narrow ? 18 + bw / 2 : x1 + (x4 - x1) * .31, x3 = narrow ? x2 : x1 + (x4 - x1) * .65;
 
 		this.links = [];
 		this.dots = dots;
 		this.boxes = {};
+		this.radioNotes = {};
 
-		const box = (id, x, y, name, note, color) => {
+		const box = (id, x, y, name, note, color, width) => {
 			const pick = (ev) => {
 				ev.preventDefault();
 				this.sel = id;
@@ -1053,15 +1158,25 @@ return baseclass.extend({
 				this.paint();
 			};
 			const n = svg('g', { 'class': 'ae-node', tabindex: 0, role: 'button', 'aria-label': name });
-			const chars = Math.floor((bw - 10) / 6.7);
+			const chars = Math.floor((width - 10) / 6.7);
+			/* long names get a smaller font before they get cut */
+			const size = Math.max(9, Math.min(11, 11 * chars / Math.max(1, name.length)));
+			const fits = Math.floor((width - 10) / (6.7 * size / 11));
+			const label = svg('text', { x, y: y - (note == null ? 5 : 10), fill: color }, clip(name, fits));
+
+			if (size < 11)
+				label.style.fontSize = size.toFixed(1) + 'px';
 
 			n.appendChild(svg('title', {}, name));
-			n.appendChild(svg('rect', { x: x - bw / 2, y: y - bh / 2, width: bw, height: bh, rx: 10, stroke: color }));
-			n.appendChild(svg('text', { x, y: y - (note == null ? 5 : 10), fill: color }, clip(name, chars)));
+			n.appendChild(svg('rect', { x: x - width / 2, y: y - bh / 2, width, height: bh, rx: 10, stroke: color }));
+			n.appendChild(label);
 
-			if (note != null)
-				n.appendChild(svg('text', { x, y: y + 3, 'class': 'ae-note' }, clip(note, chars)));
+			if (note != null) {
+				n.note = n.appendChild(svg('text', { x, y: y + 3, 'class': 'ae-note' }, clip(note, chars)));
+				n.note.chars = chars;
+			}
 
+			n.bw = width;
 			n.addEventListener('click', pick);
 			n.addEventListener('keydown', (ev) => { if (ev.key == 'Enter' || ev.key == ' ') pick(ev); });
 			nodes.appendChild(n);
@@ -1072,50 +1187,89 @@ return baseclass.extend({
 
 		const link = (id, d, node, x, y, opts) => {
 			const path = wires.appendChild(svg('path', { d, 'class': 'ae-wire' }));
-			const label = node.appendChild(svg('text', { x: x - bw * .23, y, 'class': 'ae-rate', style: 'fill:' + DOWN }));
-			const label2 = node.appendChild(svg('text', { x: x + bw * .23, y, 'class': 'ae-rate', style: 'fill:' + UP }));
+			const label = node.appendChild(svg('text', { x: x - node.bw * .23, y, 'class': 'ae-rate', style: 'fill:' + DOWN }));
+			const label2 = node.appendChild(svg('text', { x: x + node.bw * .23, y, 'class': 'ae-rate', style: 'fill:' + UP }));
 
 			this.links.push(Object.assign({
 				id, path, label, label2, len: 0, max: 5,
 				down: { bits: 0, dots: [], pos: 0 }, up: { bits: 0, dots: [], pos: 0 }
 			}, opts));
 		};
-		const curve = (ax, ay, bx, by) => `M${ax} ${ay} C${(ax + bx) / 2} ${ay} ${(ax + bx) / 2} ${by} ${bx} ${by}`;
+		const curve = (ax, ay, bx, by) => Math.abs(ay - by) < 1 ? `M${ax} ${ay} H${bx}` : `M${ax} ${ay} C${(ax + bx) / 2} ${ay} ${(ax + bx) / 2} ${by} ${bx} ${by}`;
+		/* across, then down, with rounded corners */
+		const drop = (ax, ay, by, bx, cy2) => {
+			if (Math.abs(ax - bx) < 1)
+				return `M${ax} ${ay} V${by}`;
 
-		const wan = this.model.wan, cy = narrow ? 26 : h / 2, nx = narrow ? x4 : x1;
-		const name = document.querySelector('.ae-brand strong')?.textContent || _('Router');
+			const dir = Math.sign(bx - ax), r1 = Math.min(rad, Math.abs(bx - ax) / 2);
 
-		box('gw', x2, cy, name, _('router'), UP);
+			return `M${ax} ${ay} V${cy2 - r1} Q${ax} ${cy2} ${ax + dir * r1} ${cy2} H${bx - dir * r1} Q${bx} ${cy2} ${bx} ${cy2 + r1} V${by}`;
+		};
+		/* to a box lower in a column: down its gutter, into its left side */
+		const side = (ax, ay, bx, by, cy2) => {
+			const gx = bx - bw / 2 - gut / 2, r2 = gut / 2;
 
-		const net = box('net', nx, cy, _('Internet'), wan ? _('Connected') : _('down', 'link'), wan ? DOWN : ROSE);
+			return drop(ax, ay, by - r2, gx, cy2) + ` Q${gx} ${by} ${gx + r2} ${by} H${bx - bw / 2}`;
+		};
+		/* a group box with what is behind it fanned out on its right */
+		const fanOut = (g, x, top, n, color) => {
+			const gy = top + n * row / 2, hx = x + bw / 2 + fan + hw / 2;
+			const gn = box(g.id, x, gy, g.name, '%s • %d'.format(g.note, g.total), color, bw);
 
-		/* drawn from the Internet side, so "down" runs towards the router */
-		link('net', narrow ? curve(nx - bw / 2, cy, x2 + bw / 2, cy) : curve(nx + bw / 2, cy, x2 - bw / 2, cy), net, nx, cy + 17);
+			g.hosts.forEach((host, i) => {
+				const hy = top + (i + .5) * row;
+				const hn = box(host.id, hx, hy, host.name, host.ip || '', lib.css('text'), hw);
 
-		let at = 0;
-
-		for (const grp of list) {
-			const extra = grp.total > grp.hosts.length ? 1 : 0, n = Math.max(1, grp.hosts.length + extra);
-			const gy = head + (at + n / 2) * row;
-
-			const gn = box(grp.id, x3, gy, grp.name, '%s • %d'.format(grp.note, grp.total), grp.wired ? lib.css('violet') : AMBER);
-			const left = x3 - bw / 2;
-
-			link(grp.id, narrow
-				? `M${left} ${cy} Q5 ${cy} 5 ${cy + 14} V${gy - 14} Q5 ${gy} ${left} ${gy}`
-				: curve(x2 + bw / 2, cy, left, gy), gn, x3, gy + 17);
-
-			grp.hosts.forEach((host, i) => {
-				const y = head + (at + i + .5) * row;
-				const hn = box(host.id, x4, y, host.name, host.ip || '', lib.css('text'));
-
-				link(host.id, curve(x3 + bw / 2, gy, x4 - bw / 2, y), hn, x4, y + 17, { max: 3, shared: grp.wired && grp.total > 1 });
+				link(host.id, curve(x + bw / 2, gy, hx - hw / 2, hy), hn, hx, hy + 17,
+					{ max: 3, shared: g.wired && !g.uplink && g.total > 1 });
 			});
 
-			if (extra)
-				nodes.appendChild(svg('text', { x: x4, y: head + (at + n - .5) * row, 'class': 'ae-rate', style: 'fill:var(--ae-muted)' }, _('+%d more').format(grp.total - grp.hosts.length)));
+			const more = g.upstream ? _('+%d upstream').format(g.upstream)
+				: g.total > g.hosts.length ? _('+%d more').format(g.total - g.hosts.length) : null;
 
-			at += n;
+			if (more)
+				nodes.appendChild(svg('text', { x: hx, y: top + (n - .5) * row, 'class': 'ae-rate', style: 'fill:var(--ae-muted)' }, more));
+
+			return { gn, gy };
+		};
+
+		const wan = this.model.wan, rb = cy + bh / 2, busY = headH + 16;
+		const name = document.querySelector('.ae-brand strong')?.textContent || _('Router');
+
+		box('gw', routerX, cy, name, _('router'), UP, bw);
+
+		const net = box('net', netX, cy, _('Internet'), wan ? _('Connected') : _('down', 'link'), wan ? DOWN : ROSE, bw);
+
+		/* drawn from the Internet side, so "down" runs towards the router */
+		link('net', wide ? curve(netX + bw / 2, cy, routerX - bw / 2, cy) : curve(netX - bw / 2, cy, routerX + bw / 2, cy), net, netX, cy + 17);
+
+		for (const { g, top: pt, n, x, drop: down, head } of ports) {
+			const { gn, gy } = fanOut(g, x, pt, n, lib.css('violet'));
+
+			/* beside the router: out its right side, along a short bus, into the port's left.
+			 * In a column: the first straight down into its top, the rest down the gutter */
+			const d = down ? (head ? `M${routerX} ${rb} V${gy - bh / 2}` : side(routerX, rb, x, gy, busY))
+				: Math.abs(gy - cy) < 1 ? `M${routerX + bw / 2} ${cy} H${x - bw / 2}`
+				: `M${routerX + bw / 2} ${cy} H${busX - rad} Q${busX} ${cy} ${busX} ${cy + rad} V${gy - rad} Q${busX} ${gy} ${busX + rad} ${gy} H${x - bw / 2}`;
+
+			link(g.id, d, gn, x, gy + 17);
+		}
+
+		for (const { r, x, y, ssids, head } of place) {
+			const ry = y + row / 2;
+			const rn = box(r.id, x, ry, '%s • %s'.format(r.radio, BANDS[r.band] || 'Wi-Fi'), this.radioNote(r), lib.css('teal'), bw);
+
+			this.radioNotes[r.id] = rn.note;
+
+			/* router -> down -> along the bus -> into the radio's top, or its side when stacked */
+			link(r.id, head ? drop(routerX, rb, ry - bh / 2, x, busY) : side(routerX, rb, x, ry, busY), rn, x, ry + 17);
+
+			/* each network straight down the radio's center, behind the ones above it */
+			for (const { g, top: st, n } of ssids) {
+				const { gn, gy } = fanOut(g, x, st, n, AMBER);
+
+				link(g.id, `M${x} ${ry + bh / 2} V${gy - bh / 2}`, gn, x, gy + 17);
+			}
 		}
 
 		this.topo.replaceChildren(root);
@@ -1129,7 +1283,9 @@ return baseclass.extend({
 
 	/* details of whatever is selected on the map */
 	inspect(list) {
-		if (![ 'net', 'gw' ].includes(this.sel) && !list.some((g) => g.id == this.sel || g.hosts.some((h) => h.id == this.sel)))
+		const radio = this.radios(list).find((r) => r.id == this.sel);
+
+		if (![ 'net', 'gw' ].includes(this.sel) && !radio && !list.some((g) => g.id == this.sel || g.hosts.some((h) => h.id == this.sel)))
 			this.sel = 'net';
 
 		for (const id in this.boxes)
@@ -1174,12 +1330,29 @@ return baseclass.extend({
 			href = L.url('admin/network/dhcp');
 			action = _('Reserve address');
 		}
+		else if (radio) {
+			const busy = this.airtime(radio);
+
+			title = radio.radio;
+			tag = BANDS[radio.band] || 'Wi-Fi';
+			rows = [
+				[ _('Channel'), '%s (%s)'.format(radio.channel || '?', radio.htmode || '?') ],
+				[ _('Airtime busy'), busy == null ? null : busy + '%' ],
+				[ _('Networks'), radio.aps.map((a) => a.ssid).join(', ') ],
+				[ _('Wi-Fi clients'), String(radio.aps.reduce((n, a) => n + (a.stations || []).length, 0)) ]
+			];
+			href = L.url('admin/network/wireless');
+			action = _('Wireless settings');
+		}
 		else if (grp) {
 			const d = this.model.devs[grp.dev], ap = aps.find((a) => a.dev == grp.dev);
 
 			title = grp.name;
 			tag = grp.note;
 			rows = [ [ _('Device'), grp.dev ], [ _('Devices on it'), String(grp.total) ] ];
+
+			if (grp.uplink)
+				rows.push([ _('Upstream'), _('gateway shown, %d more seen through it').format(grp.upstream) ]);
 
 			if (ap?.channel)
 				rows.push([ _('Channel'), '%s (%s)'.format(ap.channel, ap.htmode || '?') ]);
@@ -1250,8 +1423,11 @@ return baseclass.extend({
 					const p = (flow.pos + i / want) % 1, q = (dir > 0 ? p : 1 - p) * 64;
 					const k = Math.min(63, Math.floor(q)), a = l.pts[k], b = l.pts[k + 1];
 
-					dot.setAttribute('cx', (a.x + (b.x - a.x) * (q - k)).toFixed(1));
-					dot.setAttribute('cy', (a.y + (b.y - a.y) * (q - k) - dir * 2.5).toFixed(1));
+					const dx = b.x - a.x, dy = b.y - a.y, o = dir * 2.5 / (Math.hypot(dx, dy) || 1);
+
+					/* the two directions ride either side of the wire */
+					dot.setAttribute('cx', (a.x + dx * (q - k) + dy * o).toFixed(1));
+					dot.setAttribute('cy', (a.y + dy * (q - k) - dx * o).toFixed(1));
 				});
 			}
 		}

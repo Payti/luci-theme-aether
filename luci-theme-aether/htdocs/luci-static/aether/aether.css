@@ -792,7 +792,7 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-dot { pointer-events: none; }
 .ae-motion { padding: 1px 9px; background: none; border: 1px solid var(--ae-line); border-radius: 99px; box-shadow: none; color: var(--ae-muted); font-size: 11px; line-height: 16px; }
 .ae-motion:hover { color: var(--ae-text); }
-.ae-wire { fill: none; stroke: rgb(var(--ae-line-rgb)); stroke-opacity: .38; stroke-width: 2; stroke-linecap: round; transition: stroke-width .6s, stroke .6s; }
+.ae-wire { fill: none; stroke: rgb(var(--ae-line-rgb)); stroke-opacity: .38; stroke-width: 2; stroke-linecap: round; transition: stroke .6s; }
 
 /* movable tiles */
 .ae-tiles { position: relative; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
