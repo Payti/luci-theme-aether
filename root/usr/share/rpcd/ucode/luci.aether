@@ -4,7 +4,7 @@
  * Read-only: one dump of the bridge table and one of the IPv4 neighbours. */
 
 import * as rtnl from 'rtnl';
-import { basename, glob, readfile } from 'fs';
+import { basename, glob, popen, readfile } from 'fs';
 
 const c = rtnl.const;
 
@@ -79,6 +79,23 @@ const methods = {
 			}
 
 			return { sensors };
+		}
+	},
+
+	/* cake queues for the SQM page: `tc -s qdisc` as JSON, cake only */
+	sqm: {
+		call: function() {
+			const p = popen('tc -s -j qdisc show 2>/dev/null');
+			let all = [];
+
+			if (p) {
+				try { all = json(p.read('all')) ?? []; }
+				catch (e) { all = []; }
+
+				p.close();
+			}
+
+			return { qdiscs: filter(all, (q) => q.kind == 'cake') };
 		}
 	}
 };

@@ -3,6 +3,13 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.5
+
+- Live queues on the SQM QoS page. With SQM running cake, a panel above the
+  settings shows upload and download: current speed against your limit, and
+  per traffic class the delay, drops and ECN marks, updated every second.
+  When SQM is off it says so. The Overview is unchanged.
+
 ## 0.6.4
 
 - New VPN tile on the Overview. It only appears when the router has a VPN, and

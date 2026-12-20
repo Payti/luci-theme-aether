@@ -78,8 +78,12 @@ return baseclass.extend({
 
 		this.bindPalette();
 
-		if (L.env.dispatchpath.join('/') == 'admin/status/overview')
+		const page = L.env.dispatchpath.join('/');
+
+		if (page == 'admin/status/overview')
 			L.require('aether-dash').catch((e) => console.error('aether-dash', e));
+		else if (page == 'admin/network/sqm')
+			L.require('aether-sqm').catch((e) => console.error('aether-sqm', e));
 	},
 
 	renderTabMenu(tree, url, level) {

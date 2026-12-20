@@ -34,6 +34,10 @@ Recorded with demo data. The real pages run smoother than these GIFs.
   the Overview tiles. Each browser keeps its own layout.
 - **Status > Realtime Graphs**: load, bandwidth, wireless (with a suggested
   2.4 GHz channel), connections and temperature as moving ribbon graphs.
+- **Network > SQM QoS**: if SQM is installed and running cake, a live panel
+  above its settings shows each direction: current speed against the limit
+  you set, and for each traffic class how long packets wait, plus drops and
+  ECN marks as they happen. It only reads; the settings below work as before.
 - **System > Scheduled Tasks**: add, change, pause and remove cron jobs in plain
   words. The crontab can still be edited as text.
 - **VPN**: if the router has a VPN (WireGuard, OpenVPN, Tailscale, ZeroTier

@@ -1409,3 +1409,76 @@ msgstr "normal"
 #, c-format
 msgid "Normal below %s, warm from %s, hot from %s. Limit %s."
 msgstr "Normal por debajo de %s, templada desde %s, caliente desde %s. Límite %s."
+
+msgid "Reading the queues…"
+msgstr "Leyendo las colas…"
+
+msgid "Live queues"
+msgstr "Colas en vivo"
+
+msgid "updates every second"
+msgstr "se actualiza cada segundo"
+
+msgid "SQM is not running right now. Turn it on below and save, and its queues show up here."
+msgstr "SQM no está en marcha. Actívelo abajo y guarde, y sus colas aparecerán aquí."
+
+msgid "All traffic"
+msgstr "Todo el tráfico"
+
+msgid "Bulk"
+msgstr "Masivo"
+
+msgid "Best effort"
+msgstr "Mejor esfuerzo"
+
+msgid "Video"
+msgstr "Vídeo"
+
+msgid "Voice"
+msgstr "Voz"
+
+#, c-format
+msgid "Class %d"
+msgstr "Clase %d"
+
+msgid "Download"
+msgstr "Bajada"
+
+msgid "Upload"
+msgstr "Subida"
+
+#, c-format
+msgid "%s now, shaped to %s"
+msgstr "%s ahora, limitado a %s"
+
+msgid "no limit"
+msgstr "sin límite"
+
+msgid "Traffic class"
+msgstr "Clase de tráfico"
+
+msgid "Delay"
+msgstr "Retardo"
+
+msgid "Peak"
+msgstr "Pico"
+
+msgid "Target"
+msgstr "Objetivo"
+
+msgid "ECN marked"
+msgstr "Marcados ECN"
+
+msgid "Flows"
+msgstr "Flujos"
+
+#, c-format
+msgid "Queued: %s"
+msgstr "En cola: %s"
+
+#, c-format
+msgid "ACKs filtered: %s"
+msgstr "ACK filtrados: %s"
+
+msgid "Delay is how long packets wait in the queue. Green is under cake's target."
+msgstr "El retardo es cuánto esperan los paquetes en la cola. Verde es por debajo del objetivo de cake."

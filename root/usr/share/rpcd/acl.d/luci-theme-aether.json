@@ -31,7 +31,8 @@
 				],
 				"luci.aether": [
 					"hosts",
-					"sensors"
+					"sensors",
+					"sqm"
 				],
 				"luci-rpc": [
 					"getDHCPLeases",

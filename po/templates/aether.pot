@@ -1428,3 +1428,76 @@ msgstr ""
 #, c-format
 msgid "Normal below %s, warm from %s, hot from %s. Limit %s."
 msgstr ""
+
+msgid "Reading the queues…"
+msgstr ""
+
+msgid "Live queues"
+msgstr ""
+
+msgid "updates every second"
+msgstr ""
+
+msgid "SQM is not running right now. Turn it on below and save, and its queues show up here."
+msgstr ""
+
+msgid "All traffic"
+msgstr ""
+
+msgid "Bulk"
+msgstr ""
+
+msgid "Best effort"
+msgstr ""
+
+msgid "Video"
+msgstr ""
+
+msgid "Voice"
+msgstr ""
+
+#, c-format
+msgid "Class %d"
+msgstr ""
+
+msgid "Download"
+msgstr ""
+
+msgid "Upload"
+msgstr ""
+
+#, c-format
+msgid "%s now, shaped to %s"
+msgstr ""
+
+msgid "no limit"
+msgstr ""
+
+msgid "Traffic class"
+msgstr ""
+
+msgid "Delay"
+msgstr ""
+
+msgid "Peak"
+msgstr ""
+
+msgid "Target"
+msgstr ""
+
+msgid "ECN marked"
+msgstr ""
+
+msgid "Flows"
+msgstr ""
+
+#, c-format
+msgid "Queued: %s"
+msgstr ""
+
+#, c-format
+msgid "ACKs filtered: %s"
+msgstr ""
+
+msgid "Delay is how long packets wait in the queue. Green is under cake's target."
+msgstr ""

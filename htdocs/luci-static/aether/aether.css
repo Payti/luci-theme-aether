@@ -897,3 +897,17 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-vpn-row small { display: block; margin-top: 2px; color: var(--ae-muted); font: 11px var(--font-mono); overflow-wrap: anywhere; }
 .ae-vpn-dot { width: 9px; height: 9px; border-radius: 50%; }
 .ae-vpn-rate { display: grid; gap: 2px; text-align: right; font: 11px var(--font-mono); white-space: nowrap; }
+
+/* live SQM queues */
+.ae-sqm { margin-bottom: 16px; }
+.ae-sqm-list { display: grid; gap: 18px; }
+.ae-sqm-q .ae-bar { margin: 8px 0 10px; }
+.ae-sqm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 13px; }
+.ae-sqm-head > span:last-child { margin-left: auto; font: 12px var(--font-mono); color: var(--ae-muted); }
+.ae-sqm-tins { width: 100%; border-collapse: collapse; font: 12px var(--font-mono); }
+.ae-sqm-tins th { padding: 4px 8px; text-align: right; font: 600 11px var(--font-sans, inherit); color: var(--ae-muted); }
+.ae-sqm-tins td { padding: 4px 8px; text-align: right; border-top: 1px solid var(--ae-line); white-space: nowrap; }
+.ae-sqm-tins th:first-child, .ae-sqm-tins td:first-child { text-align: left; }
+.ae-sqm-rise { color: var(--ae-amber); }
+.ae-sqm-q > small, .ae-sqm-off { display: block; margin-top: 8px; color: var(--ae-muted); font-size: 11px; }
+@media (max-width: 700px) { .ae-sqm-q { overflow-x: auto; } }
