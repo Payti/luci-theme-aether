@@ -54,6 +54,9 @@ msgstr "(se omite en los meses más cortos)"
 msgid "+%d more"
 msgstr "+%d más"
 
+msgid "A line this page cannot read"
+msgstr "Una línea que esta página no puede leer"
+
 msgid "About signal and airtime"
 msgstr "Acerca de la señal y el uso del canal"
 
@@ -236,6 +239,9 @@ msgstr "Tráfico de Internet"
 
 msgid "It is the clearest of the three."
 msgstr "Es el más despejado de los tres."
+
+msgid "It may still run. Change it in the text below."
+msgstr "Puede que se ejecute igualmente. Cámbiela en el texto de abajo."
 
 msgid "It scores %s against %s for where you are."
 msgstr "Obtiene %s frente a %s del canal actual."
