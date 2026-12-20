@@ -3,6 +3,17 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.2
+
+- Scheduled Tasks: lines the page cannot read (PATH=, a 7 for Sunday) are now
+  listed instead of hidden, since crond may still run them. By graysky2 (#4).
+- Connections: a host named constructor or __proto__ no longer breaks the
+  Most connections list. By graysky2 (#3).
+- Wi-Fi tile: client dots are colored by band; the zones already show signal.
+  By graysky2 (#7).
+- Feed: release apks missing from sha256sums are refused. By graysky2 (#2).
+- README: check sha256sums before a manual install. By graysky2 (#5).
+
 ## 0.6.1
 
 - Connections: Addresses view now shows IP addresses; names only in Names view.

@@ -13,7 +13,7 @@ LUCI_PKGARCH:=all
 LUCI_MAINTAINER:=mindwolf80 <175895365+mindwolf80@users.noreply.github.com>
 LUCI_URL:=https://github.com/mindwolf80/luci-theme-aether
 
-PKG_VERSION:=0.6.1
+PKG_VERSION:=0.6.2
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 
