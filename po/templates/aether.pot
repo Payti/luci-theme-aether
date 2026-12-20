@@ -1379,3 +1379,16 @@ msgstr ""
 #, c-format
 msgid "gateway shown, %d more seen through it"
 msgstr ""
+
+msgid "IPv6 prefix"
+msgstr ""
+
+msgid "DHCP leases"
+msgstr ""
+
+#, c-format
+msgid "%d IPv4, %d IPv6"
+msgstr ""
+
+msgid "Not on the map"
+msgstr ""

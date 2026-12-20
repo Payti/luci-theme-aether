@@ -259,7 +259,7 @@ return baseclass.extend({
 		view.parentNode.insertBefore(root, view);
 
 		/* tag the stock sections so the stylesheet can pair them up */
-		const names = { [_('System')]: 'system', [_('Memory')]: 'memory', [_('Storage')]: 'storage', [_('Port status')]: 'ports', [_('Temperature')]: 'temps', [_('Wireless')]: 'wifi' };
+		const names = { [_('System')]: 'system', [_('Memory')]: 'memory', [_('Storage')]: 'storage', [_('Port status')]: 'ports', [_('Temperature')]: 'temps', [_('Wireless')]: 'wifi', [_('Network')]: 'network', [_('DHCP Leases')]: 'dhcp' };
 		const tag = () => {
 			const found = view.querySelectorAll(':scope > .cbi-section');
 
@@ -439,7 +439,20 @@ return baseclass.extend({
 				k.ip ||= h.ip;
 			}
 
-		this.model = { wan, devs, aps, known, table, ifaces };
+		const v6 = {};
+
+		for (const l of (leases.dhcp6_leases || []))
+			if (l.hostname)
+				(v6[l.hostname.toLowerCase()] ||= []).push(...(l.ip6addrs || [ l.ip6addr ]).filter(Boolean).map((a) => a.replace(/\/128$/, '')));
+
+		for (const mac in known) {
+			const n = (known[mac].name || '').toLowerCase();
+
+			if (n && v6[n])
+				known[mac].ip6 = v6[n];
+		}
+
+		this.model = { wan, devs, aps, known, table, ifaces, leases: leases.dhcp_leases || [], leases6: leases.dhcp6_leases || [] };
 		this.builtin = builtin;
 		this.sensors = sensors.map((s) => Object.assign(s, { name: lib.sensorName(s, wifi) }));
 		this.showBands();
@@ -940,7 +953,7 @@ return baseclass.extend({
 			const k = known[mac] || {}, ip = k.ip || table[mac]?.ip;
 
 			return Object.assign({
-				id: mac, mac, ip, expires: k.expires, lease: !!k.lease, reserved: k.reserved, hostname: k.name,
+				id: mac, mac, ip, expires: k.expires, lease: !!k.lease, reserved: k.reserved, hostname: k.name, ip6: k.ip6,
 				name: hostName(k.name) || ip || mac
 			}, extra);
 		};
@@ -964,7 +977,7 @@ return baseclass.extend({
 				id: 'dev:' + d.name, dev: d.name, name: d.name, wired: true, speed: d.link.speed, uplink,
 				note: uplink ? _('%s uplink').format(rate) : rate,
 				upstream: uplink ? Math.max(0, macs.length - 1) : 0,
-				total: hosts.length, hosts: hosts.slice(0, WIRED_MAX)
+				total: hosts.length, all: hosts, hosts: hosts.slice(0, WIRED_MAX)
 			};
 		});
 
@@ -1282,8 +1295,11 @@ return baseclass.extend({
 			const more = g.upstream ? _('+%d upstream').format(g.upstream)
 				: g.total > g.hosts.length ? _('+%d more').format(g.total - g.hosts.length) : null;
 
-			if (more)
-				nodes.appendChild(svg('text', { x: hx, y: top + (n - .5) * row, 'class': 'ae-rate', style: 'fill:var(--ae-muted)' }, more));
+			if (more) {
+				const t = nodes.appendChild(svg('text', { x: hx, y: top + (n - .5) * row, 'class': 'ae-rate ae-more', style: 'fill:var(--ae-muted)' }, more));
+
+				t.addEventListener('click', () => { this.sel = g.id; this.drawTopo(); this.paint(); });
+			}
 
 			return { gn, gy };
 		};
@@ -1383,6 +1399,9 @@ return baseclass.extend({
 			if (host.hostname && hostName(host.hostname) != host.hostname)
 				rows.push([ _('Hostname'), host.hostname ]);
 
+			if (host.ip6?.length)
+				rows.push([ 'IPv6', host.ip6.join(', ') ]);
+
 			rows.push([ _('Address'), host.reserved ? _('reserved')
 				: host.expires > 0 ? _('DHCP, %t left').format(host.expires)
 				: host.lease ? _('DHCP') : (host.ip ? _('set on the device') : null) ]);
@@ -1438,6 +1457,9 @@ return baseclass.extend({
 			if (d?.stats)
 				rows.push([ _('Total'), '↓ %s  ↑ %s'.format(size(d.stats.tx_bytes), size(d.stats.rx_bytes)) ]);
 
+			for (const h of (grp.all || grp.hosts))
+				rows.push([ h.name, (h.ip || h.mac.toUpperCase()) + (h.reserved ? ' • ' + _('reserved') : '') ]);
+
 			href = L.url(grp.wired ? 'admin/network/network' : 'admin/network/wireless');
 			action = grp.wired ? _('Interface settings') : _('Wireless settings');
 		}
@@ -1445,15 +1467,20 @@ return baseclass.extend({
 			const lan = this.model.ifaces.find((i) => i.interface == 'lan');
 			const v4 = (i) => i?.['ipv4-address']?.[0]?.address;
 			const d = this.model.devs[wan?.l3_device];
+			const w6 = this.model.ifaces.find((i) => i.up && (i.route || []).some((r) => r.target == '::' && r.mask == 0)) || this.model.ifaces.find((i) => i.interface == 'wan6');
+			const a6 = w6?.['ipv6-address']?.find((a) => !/^f[cd]/i.test(a.address)), p6 = w6?.['ipv6-prefix']?.[0];
 
 			title = id == 'gw' ? (document.querySelector('.ae-brand strong')?.textContent || _('Router')) : _('Internet');
 			tag = id == 'gw' ? _('router') : (wan ? wan.interface : _('down', 'link'));
 			rows = id == 'gw'
 				? [ [ _('LAN address'), v4(lan) ], [ _('Wi-Fi clients'), String(aps.reduce((n, a) => n + a.stations.length, 0)) ], [ _('Speed shown'), _('Internet traffic') ] ]
-				: [ [ _('Public IP'), v4(wan) ], [ _('Gateway'), wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
+				: [ [ _('Public IP'), v4(wan) ], [ 'IPv6', a6?.address ], [ _('IPv6 prefix'), p6 ? p6.address + '/' + p6.mask : null ], [ _('Gateway'), wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
 					[ _('Connected'), wan ? '%t'.format(wan.uptime) : null ],
 					[ _('Link'), d?.link?.speed > 0 ? d.link.speed / 1000 + ' Gbps' : null ],
 					[ _('Total'), d?.stats ? '↓ %s  ↑ %s'.format(size(d.stats.rx_bytes), size(d.stats.tx_bytes)) : null ] ];
+			if (id == 'gw')
+				rows.push(...this.leaseRows(list));
+
 			href = L.url(id == 'gw' ? 'admin/system/system' : 'admin/network/network');
 			action = id == 'gw' ? _('System settings') : _('Interface settings');
 		}
@@ -1473,6 +1500,19 @@ return baseclass.extend({
 					'click': (ev) => this.reserve(reserve, ev)
 				}, [ _('Reserve %s').format(reserve.ip) ])
 			]) ] : []));
+	},
+
+	/* DHCP leases in all, then any lease whose device is not on the map */
+	leaseRows(list) {
+		const { leases, leases6 } = this.model;
+		const seen = new Set(list.flatMap((g) => (g.all || g.hosts).map((h) => h.mac)));
+		const off = leases.filter((l) => !seen.has((l.macaddr || '').toLowerCase()));
+
+		return [
+			[ _('DHCP leases'), leases6.length ? _('%d IPv4, %d IPv6').format(leases.length, leases6.length) : String(leases.length) ],
+			...(off.length ? [ [ _('Not on the map'), String(off.length) ] ] : []),
+			...off.map((l) => [ hostName(l.hostname) || l.macaddr, l.ipaddr + (l.expires > 0 ? ' • ' + '%t'.format(l.expires) : '') ])
+		];
 	},
 
 	/* the same as LuCI's lease table: stage a DHCP host, then show the

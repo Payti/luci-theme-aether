@@ -3,6 +3,23 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.3
+
+- Network map grouped by radio, wired ports beside the router; the uplink
+  port shows only the gateway. By graysky2 (#6).
+- Standard LuCI package layout; translations now ship as separate
+  luci-i18n-aether-es and luci-i18n-aether-zh-cn packages, with a new
+  Simplified Chinese translation; long values no longer overflow cards.
+  By ntbowen (#1).
+- Overview: the stock Wireless, Network and DHCP Leases blocks are folded into
+  the network map. Click a radio for channel, noise, power and hardware; an
+  SSID for security, BSSID and its devices; a client for rates (width, MCS,
+  streams), IPv6 and how its address is assigned; the Internet box for IPv6
+  address and prefix; the router for lease totals and leases not on the map.
+- Reserved addresses get a pin on the map, and a client with a plain lease has
+  a Reserve button (saved with Save & Apply, like LuCI's lease table).
+- "+N more" under a port opens that port's full device list.
+
 ## 0.6.2
 
 - Scheduled Tasks: lines the page cannot read (PATH=, a 7 for Sunday) are now

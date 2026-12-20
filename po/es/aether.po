@@ -1360,3 +1360,16 @@ msgstr "Aguas arriba"
 #, c-format
 msgid "gateway shown, %d more seen through it"
 msgstr "se muestra la puerta de enlace, %d más detrás de ella"
+
+msgid "IPv6 prefix"
+msgstr "Prefijo IPv6"
+
+msgid "DHCP leases"
+msgstr "Concesiones DHCP"
+
+#, c-format
+msgid "%d IPv4, %d IPv6"
+msgstr "%d IPv4, %d IPv6"
+
+msgid "Not on the map"
+msgstr "Fuera del mapa"
