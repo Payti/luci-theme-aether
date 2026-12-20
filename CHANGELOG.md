@@ -5,20 +5,16 @@ builds, all from 17 December 2026.
 
 ## 0.6.3
 
-- Network map grouped by radio, wired ports beside the router; the uplink
-  port shows only the gateway. By graysky2 (#6).
-- Standard LuCI package layout; translations now ship as separate
-  luci-i18n-aether-es and luci-i18n-aether-zh-cn packages, with a new
-  Simplified Chinese translation; long values no longer overflow cards.
-  By ntbowen (#1).
-- Overview: the stock Wireless, Network and DHCP Leases blocks are folded into
-  the network map. Click a radio for channel, noise, power and hardware; an
-  SSID for security, BSSID and its devices; a client for rates (width, MCS,
-  streams), IPv6 and how its address is assigned; the Internet box for IPv6
-  address and prefix; the router for lease totals and leases not on the map.
-- Reserved addresses get a pin on the map, and a client with a plain lease has
-  a Reserve button (saved with Save & Apply, like LuCI's lease table).
-- "+N more" under a port opens that port's full device list.
+- The network map now shows everything the old Wireless, Network and DHCP
+  Leases boxes did, so those boxes are gone. Click anything on the map for its
+  details. Ports with many devices show "+N more"; click it for the full list.
+- Devices with a reserved address get a small pin. A device without one has a
+  Reserve button.
+- New map layout: one column per Wi-Fi radio, wired ports beside the router.
+  By graysky2 (#6).
+- Simplified Chinese translation, and long text no longer spills out of the
+  cards. Translations are now separate packages: Spanish users need
+  `luci-i18n-aether-es`. By ntbowen (#1).
 
 ## 0.6.2
 

@@ -24,8 +24,11 @@ Recorded with demo data. The real pages run smoother than these GIFs.
 
 ## What it changes
 
-- **Overview**: summary cards, ports, Wi-Fi signal
-  and airtime, a clickable network map, internet speed gauge, temperatures.
+- **Overview**: summary cards, ports, Wi-Fi signal and airtime, an internet
+  speed gauge, temperatures, and a live network map. Click anything on the map
+  (the internet, the router, a port, a Wi-Fi radio or network, a device) to see
+  its details. The map replaces the stock Wireless, Network and DHCP Leases
+  boxes.
 - **Your layout**: the Edit layout button in the top bar lets you move and hide
   the Overview tiles. Each browser keeps its own layout.
 - **Status > Realtime Graphs**: load, bandwidth, wireless (with a suggested
@@ -36,8 +39,10 @@ Recorded with demo data. The real pages run smoother than these GIFs.
   remembers its own choice, and dark is the default.
 - Every other page is stock LuCI, restyled. Ctrl+K jumps to any page.
 
-Only the Scheduled Tasks page writes anything (`/etc/crontabs/root`), and only
-when you use it. With another theme active, the stock pages load instead.
+The theme only changes settings in two places, and only when you click:
+Scheduled Tasks (saves your cron jobs) and the Reserve button on the map
+(reserves a device's address, applied with Save & Apply like anywhere else in
+LuCI). With another theme active, the stock pages load instead.
 
 See the [changelog](CHANGELOG.md) for what each version added.
 
@@ -55,6 +60,11 @@ and keeps both files through a firmware upgrade. To update later:
 
     apk update && apk upgrade luci-theme-aether
 
+For Spanish or Chinese, also add the language package:
+
+    apk add luci-i18n-aether-es        # Spanish
+    apk add luci-i18n-aether-zh-cn     # Simplified Chinese
+
 A firmware upgrade removes added packages. The feed stays, so
 `apk update && apk add luci-theme-aether` puts the theme back.
 
@@ -64,8 +74,9 @@ To remove the feed, delete its line from
 
 ### By hand
 
-Download the `.apk` and `sha256sums` from the Releases page, check them, then
-copy the package over:
+Download `luci-theme-aether-*.apk` and `sha256sums` from the Releases page
+(plus the `luci-i18n-aether-*` file for your language, if not English), check
+them, then copy the package over:
 
     sha256sum -c sha256sums
     scp -O luci-theme-aether-*.apk root@192.168.1.1:/tmp/
@@ -83,7 +94,7 @@ Then log out, log in again and reload with Ctrl+Shift+R. To go back, set it to
 
 ## Build
 
-Needs an OpenWrt 25.12 SDK with the LuCI feed installed. The package lands in
+Needs an OpenWrt 25.12 SDK with the LuCI feed installed. The packages land in
 `dist/`.
 
     SDK=/path/to/sdk ./build.sh
@@ -101,6 +112,11 @@ and translate the `msgstr` lines. `build.sh` picks it up.
 
 GL.iNet Flint 2 (GL-MT6000), OpenWrt 25.12.6. A user also runs 0.5.0 on a Linksys
 WRT1900AC v2. The package is `noarch`.
+
+## Thanks
+
+graysky2 and ntbowen for their pull requests, and everyone on the
+[OpenWrt forum thread](https://forum.openwrt.org/t/256435) for testing and ideas.
 
 ## License
 
