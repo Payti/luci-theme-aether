@@ -533,13 +533,13 @@ const pages = {
 			const [ got, count, max ] = await Promise.all([
 				safe(callConntrack(), []), safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'), ''), safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'), '')
 			]);
-			const n = { tcp: 0, udp: 0, other: 0 }, per = {};
+			const n = { tcp: 0, udp: 0, other: 0 }, per = new Map();
 
 			conns = got.sort((a, b) => b.bytes - a.bytes);
 
 			for (const c of conns) {
 				n[c.layer4 == 'tcp' || c.layer4 == 'udp' ? c.layer4 : 'other']++;
-				per[nameOf(c.src)] = (per[nameOf(c.src)] || 0) + 1;
+				per.set(nameOf(c.src), (per.get(nameOf(c.src)) || 0) + 1);
 			}
 
 			lib.push(hist, Object.assign({ t: now() }, n), 90);
@@ -548,7 +548,7 @@ const pages = {
 			udp.set(String(n.udp), _('video calls, streaming, DNS'), n.udp / (conns.length || 1) * 100, lib.UP);
 			other.set(String(n.other), _('ping and the rest'), n.other / (conns.length || 1) * 100, 'amber');
 
-			const best = Object.entries(per).sort((a, b) => b[1] - a[1]).slice(0, 8);
+			const best = [ ...per ].sort((a, b) => b[1] - a[1]).slice(0, 8);
 
 			busy.replaceChildren(...best.map(([ who, c ]) => row(who, [ [ c / best[0][1] * 100, 'violet' ] ], String(c))));
 			show();
