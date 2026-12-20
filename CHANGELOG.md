@@ -9,6 +9,9 @@ builds, all from 17 December 2026.
   shows each tunnel, whether it is connected, and its live traffic. WireGuard
   also shows the peer and the last handshake. The Internet box on the map
   lists them too. Requested by Bobcat on the forum.
+- Temperatures are now judged against each chip's own limits instead of one
+  scale for everything: green is normal, amber is warm, red is near the
+  chip's limit. Hover a sensor on the Overview to see its numbers.
 
 ## 0.6.3
 

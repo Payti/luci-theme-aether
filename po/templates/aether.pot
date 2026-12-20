@@ -1415,3 +1415,16 @@ msgstr ""
 #, c-format
 msgid "up for %s"
 msgstr ""
+
+msgid "hot"
+msgstr ""
+
+msgid "warm"
+msgstr ""
+
+msgid "normal"
+msgstr ""
+
+#, c-format
+msgid "Normal below %s, warm from %s, hot from %s. Limit %s."
+msgstr ""

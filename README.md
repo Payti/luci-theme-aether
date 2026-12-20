@@ -28,7 +28,8 @@ Recorded with demo data. The real pages run smoother than these GIFs.
   speed gauge, temperatures, and a live network map. Click anything on the map
   (the internet, the router, a port, a Wi-Fi radio or network, a device) to see
   its details. The map replaces the stock Wireless, Network and DHCP Leases
-  boxes.
+  boxes. Temperatures are judged against each chip's own limits, so a port
+  chip that always runs at 60 °C shows as normal (green), not as a warning.
 - **Your layout**: the Edit layout button in the top bar lets you move and hide
   the Overview tiles. Each browser keeps its own layout.
 - **Status > Realtime Graphs**: load, bandwidth, wireless (with a suggested

@@ -45,7 +45,25 @@ function store(key, value) {
 	catch (e) { /* storage unavailable: applies to this page only */ }
 }
 
+/* where a sensor turns red (its hot point) and amber (20 degrees below) */
+function bandsOf(s) {
+	const hot = s?.hot || (s?.limit ? s.limit - 10 : 95);
+
+	return { hot, warm: hot - 20 };
+}
+
 return baseclass.extend({
+	bands: bandsOf,
+
+	/* normal, warm or hot for this sensor's own chip */
+	zone(c, s) {
+		const b = bandsOf(s);
+
+		return c >= b.hot ? { word: _('hot'), key: 'rose' }
+			: c >= b.warm ? { word: _('warm'), key: 'amber' }
+			: { word: _('normal'), key: 'green' };
+	},
+
 	WINDOW, DOWN, UP,
 	BANDS: { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' },
 	BAND_RGB: { '2g': 'amber', '5g': 'cyan', '6g': 'violet' },
@@ -99,11 +117,13 @@ return baseclass.extend({
 	},
 
 	/* blue, green, amber, red from 35 to 95 degrees C */
-	heat(c) {
-		const stops = [ [ 35, 'cyan' ], [ 55, 'green' ], [ 75, 'amber' ], [ 95, 'hot' ] ].map(([ at, name ]) => [ at, ...rgb(name).split(',').map(Number) ]);
+	/* colour against the sensor's own bands; without one, 75 warm and 95 hot */
+	heat(c, s) {
+		const { hot, warm } = bandsOf(s);
+		const stops = [ [ warm - 40, 'cyan' ], [ warm - 20, 'green' ], [ warm, 'amber' ], [ hot, 'hot' ] ].map(([ at, name ]) => [ at, ...rgb(name).split(',').map(Number) ]);
 		let i = 0;
 
-		c = Math.max(35, Math.min(95, c));
+		c = Math.max(warm - 40, Math.min(hot, c));
 
 		while (i < 2 && c > stops[i + 1][0])
 			i++;

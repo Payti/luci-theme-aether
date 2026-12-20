@@ -919,12 +919,18 @@ return baseclass.extend({
 
 		this.tiles.setEmpty('temps', !list.length);
 		this.tempBox.replaceChildren(...list.map((s) => {
-			const limit = s.limit || 110, rgb = lib.css(lib.heat(s.temp));
+			const limit = s.limit || 110, rgb = lib.css(lib.heat(s.temp, s)), b = lib.bands(s), z = lib.zone(s.temp, s);
+			const at = (c) => Math.max(0, Math.min(100, c / limit * 100)).toFixed(1) + '%';
+			const help = _('Normal below %s, warm from %s, hot from %s. Limit %s.').format(lib.temp(b.warm), lib.temp(b.warm), lib.temp(b.hot), lib.temp(limit));
 
-			return E('div', { 'title': s.tech }, [
-				E('span', {}, [ s.name ]),
+			return E('div', { 'title': s.tech + ' • ' + help }, [
+				E('span', {}, [ s.name, ' ', E('small', { 'style': 'color:' + lib.css(z.key) }, [ z.word ]) ]),
 				E('b', { 'style': 'color:' + rgb }, [ lib.temp(s.temp) ]),
-				E('div', { 'class': 'ae-bar' }, [ E('i', { 'style': 'background:%s;width:%d%%'.format(rgb, Math.min(100, s.temp / limit * 100)) }) ])
+				E('div', { 'class': 'ae-bar' }, [
+					E('i', { 'style': 'background:%s;width:%s'.format(rgb, at(s.temp)) }),
+					E('u', { 'style': 'left:' + at(b.warm) }),
+					E('u', { 'style': 'left:' + at(b.hot) })
+				])
 			]);
 		}));
 	},

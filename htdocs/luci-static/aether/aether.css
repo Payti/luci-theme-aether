@@ -735,7 +735,9 @@ h2:has(+ .ae-dash) { display: none; }
 .ae-temps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 22px; }
 .ae-temps > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 10px; font-size: 12px; color: var(--ae-muted); }
 .ae-temps b { font: 700 17px var(--font-mono); }
-.ae-temps .ae-bar { grid-column: 1 / -1; margin-top: 6px; }
+.ae-temps .ae-bar { position: relative; grid-column: 1 / -1; margin-top: 6px; }
+.ae-temps .ae-bar > u { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(var(--ae-over-rgb), .35); }
+.ae-temps small { font-size: 10px; }
 .ae-dash ~ #view > [data-ae="ports"], .ae-dash ~ #view > [data-ae="temps"], .ae-dash ~ #view > [data-ae="wifi"], .ae-dash ~ #view > [data-ae="network"], .ae-dash ~ #view > [data-ae="dhcp"] { display: none !important; }
 .ae-rt .ae-cards { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .ae-rt .ae-card { margin-bottom: 14px; }

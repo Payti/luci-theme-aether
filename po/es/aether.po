@@ -1396,3 +1396,16 @@ msgstr "último saludo hace %s"
 #, c-format
 msgid "up for %s"
 msgstr "activa desde hace %s"
+
+msgid "hot"
+msgstr "caliente"
+
+msgid "warm"
+msgstr "templada"
+
+msgid "normal"
+msgstr "normal"
+
+#, c-format
+msgid "Normal below %s, warm from %s, hot from %s. Limit %s."
+msgstr "Normal por debajo de %s, templada desde %s, caliente desde %s. Límite %s."

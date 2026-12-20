@@ -47,11 +47,16 @@ const methods = {
 			for (let h in glob('/sys/class/hwmon/hwmon*')) {
 				const tech = text(h + '/name'), node = readfile(h + '/device/of_node/phandle');
 				const net = node ? ports[hexenc(node)] : null;
-				let trip = 0;
+				let trip = 0, hot = 0;
 
-				for (let p in glob(h + '/device/trip_point_*_type'))
+				for (let p in glob(h + '/device/trip_point_*_type')) {
+					const v = +text(replace(p, /_type$/, '_temp'));
+
 					if (text(p) == 'critical')
-						trip = +text(replace(p, /_type$/, '_temp'));
+						trip = v;
+					else if (text(p) == 'hot')
+						hot = v;
+				}
 
 				for (let f in glob(h + '/temp*_input')) {
 					const temp = +text(f), stem = replace(f, /_input$/, '');
@@ -59,12 +64,16 @@ const methods = {
 					if (text(f) == '' || temp < -40000 || temp > 200000)
 						continue;
 
+					const limit = (+text(stem + '_crit') || +text(stem + '_max') || trip) / 1000.0;
+
 					push(sensors, {
 						id: basename(h) + '/' + basename(stem),
 						tech: text(stem + '_label') || tech,
 						net, wan: !!net && net == board?.network?.wan?.device,
 						temp: temp / 1000.0,
-						limit: (+text(stem + '_crit') || +text(stem + '_max') || trip) / 1000.0
+						limit,
+						/* the chip's own "hot" trip, else 10 degrees under its limit */
+						hot: hot && hot / 1000.0 < limit ? hot / 1000.0 : (limit ? limit - 10 : 0)
 					});
 				}
 			}
