@@ -13,20 +13,15 @@ LUCI_PKGARCH:=all
 LUCI_MAINTAINER:=mindwolf80 <175895365+mindwolf80@users.noreply.github.com>
 LUCI_URL:=https://github.com/mindwolf80/luci-theme-aether
 
-PKG_VERSION:=0.6.2
+PKG_VERSION:=0.6.3
 PKG_RELEASE:=1
+PKG_PO_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
 PKG_LICENSE:=Apache-2.0
 
-# csstidy breaks modern CSS (calc, :has), so ship it as written.
+# csstidy breaks modern CSS (calc, :has) and jsmin breaks template literals,
+# so ship both as written.
 LUCI_MINIFY_CSS:=0
-
-# Translations ship inside the theme: i18n/<language>.po becomes a catalog that
-# LuCI loads whenever that language is in use.
-define Build/Prepare/luci-theme-aether
-	$(INSTALL_DIR) $(PKG_BUILD_DIR)/root/usr/lib/lua/luci/i18n
-	$(foreach po,$(wildcard ${CURDIR}/i18n/*.po),po2lmo $(po) \
-		$(PKG_BUILD_DIR)/root/usr/lib/lua/luci/i18n/aether.$(basename $(notdir $(po))).lmo;)
-endef
+LUCI_MINIFY_JS:=0
 
 define Package/luci-theme-aether/postrm
 #!/bin/sh
