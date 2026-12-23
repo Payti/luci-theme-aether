@@ -419,7 +419,7 @@ return baseclass.extend({
 		await Promise.all(aps.map((ap) => safe(callAssoc(ap.dev), []).then((l) => { ap.stations = l; })));
 		await Promise.all(aps.map((ap) => safe(callSurvey(ap.dev), []).then((l) => this.measureAir(ap, l))));
 
-		const wan = this.findWan(ifaces);
+		const wan = this.findWan(ifaces, devs);
 
 		this.showCpu(stat, info, temp);
 
@@ -482,11 +482,12 @@ return baseclass.extend({
 		this.drawTopo();
 	},
 
-	findWan(ifaces) {
-		const up = ifaces.filter((i) => i.up && i.l3_device);
-		const has = (t) => up.find((i) => (i.route || []).some((r) => r.target == t && r.mask == 0));
+	findWan(ifaces, devs) {
+		return lib.findWan(ifaces, devs);
+	},
 
-		return has('0.0.0.0') || has('::');
+	wanDev(wan, devs) {
+		return lib.wanDev(wan ?? this.model?.wan, devs ?? this.model?.devs);
 	},
 
 	showCpu(stat, info, temp) {
@@ -521,7 +522,7 @@ return baseclass.extend({
 
 	/* top of the scale: the WAN port's link speed, so it never rescales */
 	ceiling() {
-		const speed = this.model?.devs[this.model.wan?.l3_device]?.link?.speed;
+		const speed = this.model?.devs[this.wanDev()]?.link?.speed;
 		return Math.log10((speed > 0 ? speed : 1000) * 1e6);
 	},
 
@@ -787,10 +788,10 @@ return baseclass.extend({
 
 	/* the router's own jacks, WAN first */
 	showPorts() {
-		const { devs, wan } = this.model;
+		const { devs, wan } = this.model, wanName = this.wanDev(wan, devs);
 		const list = this.builtin.filter((p) => devs[p.device])
 			.sort((a, b) => (b.role == 'wan') - (a.role == 'wan') || L.naturalCompare(a.device, b.device));
-		const key = JSON.stringify(list.map((p) => [ p.device, devs[p.device].link?.carrier, devs[p.device].link?.speed ]));
+		const key = JSON.stringify([ wanName, list.map((p) => [ p.device, devs[p.device].link?.carrier, devs[p.device].link?.speed ]) ]);
 
 		if (key == this.portKey)
 			return;
@@ -799,7 +800,7 @@ return baseclass.extend({
 		this.ports = list.map((p) => {
 			const up = !!devs[p.device].link?.carrier, speed = devs[p.device].link?.speed || 0;
 			const color = !up ? 'var(--ae-jack-off)' : speed >= 2500 ? DOWN : speed >= 1000 ? UP : AMBER;
-			const isWan = p.device == wan?.l3_device;
+			const isWan = p.device == wanName || p.device == wan?.l3_device;
 			const pic = svg('svg', { viewBox: '0 0 80 98', 'aria-hidden': 'true' });
 
 			pic.appendChild(svg('rect', { x: 8, y: 4, width: 64, height: 54, rx: 7, fill: 'var(--ae-node)', stroke: color, 'stroke-width': 1.6, 'stroke-opacity': up ? .8 : 1 }));
@@ -857,7 +858,7 @@ return baseclass.extend({
 			return;
 
 		const s = d.stats || {}, num = (v) => (v || 0).toLocaleString(), size = (v) => '%1024.2mB'.format(v || 0);
-		const nets = this.model.ifaces.filter((i) => i.device && (i.device == device || i.device == d.master)).map((i) => i.interface);
+		const nets = this.model.ifaces.filter((i) => i.device && (i.device == device || i.device == d.master || lib.wanDev(i, this.model.devs) == device)).map((i) => i.interface);
 		const bad = (v) => v > 0 ? 'color:' + AMBER : '';
 		const rows = [
 			[ _('Interface'), d.master ? _('%s in %s').format(device, d.master) : device ],
@@ -1062,9 +1063,10 @@ return baseclass.extend({
 		const nexthop = wan?.route?.find((r) => r.target == '0.0.0.0' && r.mask == 0)?.nexthop;
 		const gwMac = nexthop && Object.keys(table).find((m) => table[m].ip == nexthop);
 
+		const wanName = this.wanDev(wan, devs);
 		const out = Object.values(devs).filter((d) =>
 			(d.devtype == 'dsa' || d.devtype == 'ethernet') && !d.wireless && d.link?.carrier &&
-			d.master && d.name != wan?.l3_device && !parents.includes(d.name)
+			d.master && d.name != wan?.l3_device && d.name != wanName && !parents.includes(d.name)
 		).sort((a, b) => L.naturalCompare(a.name, b.name)).map((d) => {
 			const rate = d.link.speed > 0 ? (d.link.speed >= 1000 ? d.link.speed / 1000 + ' GbE' : d.link.speed + ' M') : _('Connected');
 			const macs = Object.keys(table).filter((m) => table[m].dev == d.name && !own.has(m));
@@ -1133,7 +1135,8 @@ return baseclass.extend({
 			while (h.length > 2 && h[1].t < now - WINDOW - LAG - 2)
 				h.shift();
 		};
-		const wan = this.rates[this.model.wan?.l3_device] || { rx: 0, tx: 0 };
+		const wanName = this.wanDev();
+		const wan = this.rates[wanName] || this.rates[this.model.wan?.l3_device] || { rx: 0, tx: 0 };
 
 		push('net', wan);
 		push('gw', wan);
@@ -1564,7 +1567,8 @@ return baseclass.extend({
 		else {
 			const lan = this.model.ifaces.find((i) => i.interface == 'lan');
 			const v4 = (i) => i?.['ipv4-address']?.[0]?.address;
-			const d = this.model.devs[wan?.l3_device];
+			const wanName = this.wanDev(wan, this.model.devs);
+			const d = this.model.devs[wanName] || this.model.devs[wan?.l3_device];
 			const w6 = this.model.ifaces.find((i) => i.up && (i.route || []).some((r) => r.target == '::' && r.mask == 0)) || this.model.ifaces.find((i) => i.interface == 'wan6');
 			const a6 = w6?.['ipv6-address']?.find((a) => !/^f[cd]/i.test(a.address)), p6 = w6?.['ipv6-prefix']?.[0];
 
@@ -1574,7 +1578,7 @@ return baseclass.extend({
 				? [ [ _('LAN address'), v4(lan) ], [ _('Wi-Fi clients'), String(aps.reduce((n, a) => n + a.stations.length, 0)) ], [ _('Speed shown'), _('Internet traffic') ] ]
 				: [ [ _('Public IP'), v4(wan) ], [ 'IPv6', a6?.address ], [ _('IPv6 prefix'), p6 ? p6.address + '/' + p6.mask : null ], [ _('Gateway'), wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
 					[ _('Connected'), wan ? '%t'.format(wan.uptime) : null ],
-					[ _('Link'), d?.link?.speed > 0 ? d.link.speed / 1000 + ' Gbps' : null ],
+					[ _('Link'), d?.link?.speed > 0 ? (d.link.speed >= 1000 ? d.link.speed / 1000 + ' Gbps' : d.link.speed + ' Mbps') : null ],
 					[ _('Total'), d?.stats ? '↓ %s  ↑ %s'.format(size(d.stats.rx_bytes), size(d.stats.tx_bytes)) : null ] ];
 			if (id == 'gw')
 				rows.push(...this.leaseRows(list));
