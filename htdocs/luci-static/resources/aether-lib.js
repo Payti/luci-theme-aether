@@ -122,8 +122,9 @@ return baseclass.extend({
 
 	/* Active default-route WAN interface, preferring online links and lowest
 	 * metric so dual-WAN / failover setups pick the link carrying traffic. */
-	findWan(ifaces, devs) {
+	findWan(ifaces, devs, mwan3, target) {
 		const up = (ifaces || []).filter((i) => i.up && (i.l3_device || i.device));
+		const mwanIfs = mwan3?.interfaces || {};
 		const pick = (t) => {
 			const cands = [];
 
@@ -135,16 +136,19 @@ return baseclass.extend({
 
 				const d = devs?.[this.wanDev(i, devs)];
 				const carrierDown = d?.link && d.link.carrier === false ? 1 : 0;
-				const off = (i.data?.mwan3_status == 'offline' || carrierDown) ? 1 : 0;
+				const base = i.interface?.replace(/_[46]$/, '');
+				const ms = mwanIfs[i.interface] || (base != i.interface ? mwanIfs[base] : null);
+				const mwanOff = ms?.enabled && [ 'offline', 'disconnecting', 'connecting' ].includes(ms.status);
+				const off = (mwanOff || i.data?.mwan3_status == 'offline' || carrierDown) ? 1 : 0;
 
-				cands.push({ i, off, metric: r.metric ?? 0 });
+				cands.push({ i, off, metric: r.metric ?? i.metric ?? 0 });
 			}
 
 			cands.sort((a, b) => a.off - b.off || a.metric - b.metric);
 			return cands[0]?.i;
 		};
 
-		return pick('0.0.0.0') || pick('::');
+		return target ? pick(target) : (pick('0.0.0.0') || pick('::'));
 	},
 
 	rate(bits) {

@@ -34,6 +34,8 @@ const callHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expe
 const callHosts = rpc.declare({ object: 'luci.aether', method: 'hosts', expect: { hosts: {} } });
 /* from luci-proto-wireguard; without it WireGuard still shows, minus peers */
 const callWg = rpc.declare({ object: 'luci.wireguard', method: 'getWgInstances', expect: { '': {} } });
+/* from mwan3; without it dual-WAN still falls back to link carrier and metric */
+const callMwan3 = rpc.declare({ object: 'mwan3', method: 'status', expect: { '': {} } });
 
 /* netifd protocols that are tunnels, and device names of tunnels netifd does not run */
 const VPN_PROTO = { wireguard: 'WireGuard', openvpn: 'OpenVPN', vpnc: 'Cisco VPN', openconnect: 'OpenConnect', pptp: 'PPTP', l2tp: 'L2TP', sstp: 'SSTP', gre: 'GRE', gretap: 'GRE' };
@@ -390,7 +392,7 @@ return baseclass.extend({
 
 	async tick() {
 		const safe = (p, d) => L.resolveDefault(p, d);
-		const [ devs, wifi, ifaces, info, leases, hints, table, builtin, sensors, stat, count, max, temp, , wg ] = await Promise.all([
+		const [ devs, wifi, ifaces, info, leases, hints, table, builtin, sensors, stat, count, max, temp, , wg, mwan3 ] = await Promise.all([
 			safe(callDevices(), {}), safe(callWireless(), {}), safe(callIfaces(), []),
 			safe(callInfo(), {}), safe(callLeases(), {}),
 			safe(callHints(), {}), safe(callHosts(), {}),
@@ -400,7 +402,8 @@ return baseclass.extend({
 			safe(fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'), ''),
 			safe(fs.trimmed('/sys/devices/virtual/thermal/thermal_zone0/temp'), ''),
 			safe(uci.load('dhcp'), null),
-			safe(callWg(), {})
+			safe(callWg(), {}),
+			safe(callMwan3(), {})
 		]);
 		const aps = [];
 
@@ -419,7 +422,7 @@ return baseclass.extend({
 		await Promise.all(aps.map((ap) => safe(callAssoc(ap.dev), []).then((l) => { ap.stations = l; })));
 		await Promise.all(aps.map((ap) => safe(callSurvey(ap.dev), []).then((l) => this.measureAir(ap, l))));
 
-		const wan = this.findWan(ifaces, devs);
+		const wan = this.findWan(ifaces, devs, mwan3);
 
 		this.showCpu(stat, info, temp);
 
@@ -471,7 +474,7 @@ return baseclass.extend({
 				known[mac].ip6 = v6[n];
 		}
 
-		this.model = { wan, devs, aps, known, table, ifaces, leases: leases.dhcp_leases || [], leases6: leases.dhcp6_leases || [] };
+		this.model = { wan, devs, aps, known, table, ifaces, mwan3, leases: leases.dhcp_leases || [], leases6: leases.dhcp6_leases || [] };
 		this.builtin = builtin;
 		this.sensors = sensors.map((s) => Object.assign(s, { name: lib.sensorName(s, wifi) }));
 		this.showBands();
@@ -482,8 +485,8 @@ return baseclass.extend({
 		this.drawTopo();
 	},
 
-	findWan(ifaces, devs) {
-		return lib.findWan(ifaces, devs);
+	findWan(ifaces, devs, mwan3, target) {
+		return lib.findWan(ifaces, devs, mwan3, target);
 	},
 
 	wanDev(wan, devs) {
@@ -1205,7 +1208,7 @@ return baseclass.extend({
 			return;
 		}
 
-		const key = JSON.stringify([ w, !!this.model.wan, list.map((g) => [ g.id, g.radio, g.name, g.note, g.total, g.upstream, g.hosts.map((h) => [ h.id, h.name, h.ip, !!h.reserved ]) ]) ]);
+		const key = JSON.stringify([ w, this.model.wan?.interface || null, list.map((g) => [ g.id, g.radio, g.name, g.note, g.total, g.upstream, g.hosts.map((h) => [ h.id, h.name, h.ip, !!h.reserved ]) ]) ]);
 
 		/* same picture: only the traffic and signal change */
 		if (key != this.topoKey) {
@@ -1569,7 +1572,7 @@ return baseclass.extend({
 			const v4 = (i) => i?.['ipv4-address']?.[0]?.address;
 			const wanName = this.wanDev(wan, this.model.devs);
 			const d = this.model.devs[wanName] || this.model.devs[wan?.l3_device];
-			const w6 = this.model.ifaces.find((i) => i.up && (i.route || []).some((r) => r.target == '::' && r.mask == 0)) || this.model.ifaces.find((i) => i.interface == 'wan6');
+			const w6 = this.findWan(this.model.ifaces, this.model.devs, this.model.mwan3, '::') || this.model.ifaces.find((i) => i.interface == 'wan6');
 			const a6 = w6?.['ipv6-address']?.find((a) => !/^f[cd]/i.test(a.address)), p6 = w6?.['ipv6-prefix']?.[0];
 
 			title = id == 'gw' ? (document.querySelector('.ae-brand strong')?.textContent || _('Router')) : _('Internet');
