@@ -39,6 +39,88 @@ const callWg = rpc.declare({ object: 'luci.wireguard', method: 'getWgInstances',
 const VPN_PROTO = { wireguard: 'WireGuard', openvpn: 'OpenVPN', vpnc: 'Cisco VPN', openconnect: 'OpenConnect', pptp: 'PPTP', l2tp: 'L2TP', sstp: 'SSTP', gre: 'GRE', gretap: 'GRE' };
 const VPN_DEV = [ [ /^wg/, 'WireGuard' ], [ /^tailscale/, 'Tailscale' ], [ /^zt/, 'ZeroTier' ], [ /^(ipsec|vti|xfrm)/, 'IPsec' ], [ /^(tun|tap)/, 'OpenVPN' ] ];
 
+/* selectable recording spans for inline temperature charts (seconds, label) */
+const TEMP_WINDOWS = [
+	[ 10800, '3h' ],
+	[ 3600, '1h' ],
+	[ 1800, '30min' ],
+	[ 720, '12min' ],
+	[ 360, '6min' ],
+	[ 180, '3min' ]
+];
+const TEMP_MAX_AGE = 10800;
+
+function readTempHists() {
+	const raw = lib.load('temp.history', null);
+
+	if (!raw)
+		return {};
+
+	try {
+		const obj = JSON.parse(raw), now = Date.now() / 1000, out = {};
+
+		for (const k in obj) {
+			if (!Array.isArray(obj[k]))
+				continue;
+
+			const arr = obj[k]
+				.filter((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(+p[0]) && Number.isFinite(+p[1]) && +p[0] >= now - TEMP_MAX_AGE - 300)
+				.map((p) => ({ t: +p[0], v: +p[1] / 10 }));
+
+			if (arr.length)
+				out[k] = arr;
+		}
+
+		return out;
+	}
+	catch (e) { return {}; }
+}
+
+function compactTempHist(arr, now) {
+	const cut = now - TEMP_MAX_AGE - 300;
+	const out = [];
+
+	for (let i = 0; i < arr.length; i++) {
+		const p = arr[i];
+
+		if (p.t < cut)
+			continue;
+
+		if (!out.length || i == arr.length - 1) {
+			out.push(p);
+			continue;
+		}
+
+		const prev = out[out.length - 1], age = now - p.t;
+		const minStep = age <= 900 ? 2.5 : age <= 3600 ? 15 : 45;
+
+		if (p.t - prev.t >= minStep || Math.abs(p.v - prev.v) >= 0.8)
+			out.push(p);
+	}
+
+	return out;
+}
+
+function writeTempHists(hists) {
+	const packed = {};
+
+	for (const k in hists)
+		if (hists[k]?.length)
+			packed[k] = hists[k].map((p) => [ Math.round(p.t), Math.round(p.v * 10) ]);
+
+	lib.store('temp.history', JSON.stringify(packed));
+}
+
+function readTempWindow() {
+	const v = +lib.load('temp.window', '180');
+
+	return TEMP_WINDOWS.some(([ s ]) => s == v) ? v : 180;
+}
+
+function tempWindowLabel(sec) {
+	return (TEMP_WINDOWS.find(([ s ]) => s == sec) || [ 180, '3min' ])[1];
+}
+
 /* not 'aether.motion': up to 0.5.2-r1 pausing a graph page stored that too */
 const MOTION_KEY = 'aether.overview.motion';
 
@@ -149,6 +231,13 @@ return baseclass.extend({
 		this.phases = {};
 		this.topoKey = null;
 		this.motion = readMotion();
+		this.tempHists = readTempHists();
+		this.tempCharts = [];
+		this.tempChartKey = null;
+		this.tempChartsOn = lib.load('temp.charts', 'on') != 'off';
+		this.tempWin = readTempWindow();
+		this.tempSavedAt = 0;
+		this.lastTempDraw = 0;
 
 		this.build();
 		poll.add(() => this.sample(), 1);
@@ -196,6 +285,82 @@ return baseclass.extend({
 		this.ports = [];
 		this.portBox = E('div', { 'class': 'ae-ports' });
 		this.tempBox = E('div', { 'class': 'ae-temps' });
+		this.tempChartBox = E('div', {
+			'hidden': !this.tempChartsOn,
+			'style': 'display:grid;margin-top:12px;align-items:stretch'
+		});
+		this.tempChartToggle = E('button', {
+			'type': 'button',
+			'class': 'ae-motion',
+			'aria-pressed': this.tempChartsOn ? 'true' : 'false',
+			'click': () => {
+				this.tempChartsOn = !this.tempChartsOn;
+				lib.store('temp.charts', this.tempChartsOn ? 'on' : 'off');
+				this.tempChartToggle.textContent = this.tempChartsOn ? _('Hide graphs') : _('Show graphs');
+				this.tempChartToggle.setAttribute('aria-pressed', this.tempChartsOn ? 'true' : 'false');
+				this.tempChartBox.hidden = !this.tempChartsOn;
+				this.tempChartBox.style.display = this.tempChartsOn ? 'grid' : 'none';
+				if (this.tempChartsOn) {
+					this.syncTempChartHeight();
+					this.drawTempCharts(true);
+				}
+			}
+		}, [ this.tempChartsOn ? _('Hide graphs') : _('Show graphs') ]);
+
+		this.tempWinMenuOpen = false;
+		this.tempWinBtn = E('button', {
+			'type': 'button',
+			'class': 'ae-motion',
+			'aria-haspopup': 'listbox',
+			'aria-expanded': 'false',
+			'click': (ev) => {
+				ev.stopPropagation();
+				this.setTempWinMenu(!this.tempWinMenuOpen);
+			}
+		}, [ _('Time') + ': ' + tempWindowLabel(this.tempWin) + ' ▾' ]);
+		this.tempWinMenu = E('div', {
+			'role': 'listbox',
+			'style': [
+				'display:none;position:absolute;top:calc(100% + 4px);right:0;z-index:80;',
+				'min-width:92px;padding:4px;border-radius:10px;',
+				'background:var(--ae-pop);border:1px solid var(--ae-line-strong);',
+				'box-shadow:0 10px 28px rgba(var(--ae-shadow-rgb),calc(.55 * var(--ae-shade)));',
+				'flex-direction:column;gap:2px'
+			].join('')
+		}, TEMP_WINDOWS.map(([ sec, label ]) => E('button', {
+			'type': 'button',
+			'role': 'option',
+			'data-sec': String(sec),
+			'click': (ev) => {
+				ev.stopPropagation();
+				this.tempWin = sec;
+				lib.store('temp.window', String(sec));
+				this.tempWinBtn.textContent = _('Time') + ': ' + label + ' ▾';
+				this.setTempWinMenu(false);
+				this.updateTempWinMenu();
+				this.drawTempCharts(true);
+			}
+		}, [ label ])));
+		this.tempWinWrap = E('span', {
+			'style': 'position:relative;display:inline-flex;align-items:center'
+		}, [ this.tempWinBtn, this.tempWinMenu ]);
+		this.updateTempWinMenu();
+		if (!this.tempChartsOn)
+			this.tempChartBox.style.display = 'none';
+
+		document.addEventListener('click', (ev) => {
+			if (this.tempWinMenuOpen && !this.tempWinWrap.contains(ev.target))
+				this.setTempWinMenu(false);
+		});
+		document.addEventListener('keydown', (ev) => {
+			if (ev.key == 'Escape' && this.tempWinMenuOpen)
+				this.setTempWinMenu(false);
+		});
+		window.addEventListener('pagehide', () => writeTempHists(this.tempHists));
+		document.addEventListener('visibilitychange', () => {
+			if (document.visibilityState == 'hidden')
+				writeTempHists(this.tempHists);
+		});
 		this.vpnBox = E('div', { 'class': 'ae-vpn' });
 
 		this.topo = E('div', { 'class': 'ae-topo' });
@@ -248,12 +413,17 @@ return baseclass.extend({
 				])
 			) },
 			{ id: 'temps', name: _('Temperatures'), size: 12, node: tile(
-				E('div', { 'class': 'ae-label' }, [
+				E('div', { 'class': 'ae-label', 'style': 'gap:4px 8px;align-items:center' }, [
 					E('span', {}, [ _('Temperatures') ]),
 					E('a', { 'href': L.url('admin/status/realtime/temperature') }, [ _('history ›') ]),
-					lib.unitSwitch(() => this.showTemps())
+					E('span', { 'style': 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto' }, [
+						lib.unitSwitch(() => { this.showTemps(); this.drawTempCharts(true); }),
+						this.tempChartToggle,
+						this.tempWinWrap
+					])
 				]),
-				this.tempBox
+				this.tempBox,
+				this.tempChartBox
 			) },
 			{ id: 'vpn', name: 'VPN', size: 12, node: tile(
 				E('div', { 'class': 'ae-label' }, [
@@ -297,12 +467,15 @@ return baseclass.extend({
 		document.addEventListener('aether-mode', () => {
 			this.paint();
 			this.showTemps();
+			this.drawTempCharts(true);
 		});
 
 		new ResizeObserver(() => {
 			this.paint();
 			this.topoKey = null;
 			this.drawTopo();
+			this.syncTempChartHeight();
+			this.drawTempCharts(true);
 		}).observe(root);
 	},
 
@@ -386,6 +559,8 @@ return baseclass.extend({
 			this.showReadout(this.up, 'tx', t, hist);
 			this.portRates(t);
 		}
+
+		this.drawTempCharts();
 	},
 
 	async tick() {
@@ -474,6 +649,7 @@ return baseclass.extend({
 		this.model = { wan, devs, aps, known, table, ifaces, leases: leases.dhcp_leases || [], leases6: leases.dhcp6_leases || [] };
 		this.builtin = builtin;
 		this.sensors = sensors.map((s) => Object.assign(s, { name: lib.sensorName(s, wifi) }));
+		this.recordTemps(this.sensors);
 		this.showBands();
 		this.showPorts();
 		this.showTemps();
@@ -914,6 +1090,71 @@ return baseclass.extend({
 		}
 	},
 
+	setTempWinMenu(open) {
+		this.tempWinMenuOpen = open;
+		this.tempWinMenu.style.display = open ? 'flex' : 'none';
+		this.tempWinBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+	},
+
+	updateTempWinMenu() {
+		for (const btn of this.tempWinMenu.children) {
+			const on = +btn.getAttribute('data-sec') == this.tempWin;
+
+			btn.setAttribute('aria-selected', on ? 'true' : 'false');
+			btn.style.cssText = [
+				'display:block;width:100%;padding:4px 9px;border:0;border-radius:7px;',
+				'text-align:left;font:11px/1.4 var(--font-mono);cursor:pointer;box-shadow:none;',
+				on ? 'background:rgba(var(--ae-cyan-rgb),.18);color:var(--ae-cyan);font-weight:600'
+					: 'background:none;color:var(--ae-text)'
+			].join('');
+		}
+	},
+
+	recordTemps(list) {
+		const now = Date.now() / 1000;
+
+		for (const s of (list || [])) {
+			if (!s?.tech || !Number.isFinite(s.temp))
+				continue;
+
+			const h = this.tempHists[s.tech] ||= [];
+
+			h.push({ t: now, v: s.temp });
+			this.tempHists[s.tech] = compactTempHist(h, now);
+		}
+
+		if (now - this.tempSavedAt >= 15) {
+			this.tempSavedAt = now;
+			writeTempHists(this.tempHists);
+		}
+	},
+
+	syncTempChartHeight() {
+		if (!this.tempChartBox || !this.tempChartsOn)
+			return;
+
+		const count = (this.sensors || []).length;
+
+		if (!count)
+			return;
+
+		const refH = this.ifaceItems?.[0]?.node?.offsetHeight || this.ports?.[0]?.node?.offsetHeight || 192;
+		const tempH = this.tempBox?.offsetHeight || 34;
+		const boxW = this.tempChartBox.clientWidth || this.tempBox?.clientWidth || 600;
+		const cols = boxW >= count * 118 ? count : Math.max(1, Math.floor((boxW + 12) / 145));
+		const rows = Math.ceil(count / cols);
+		const gapY = 8;
+		const gapX = cols == count && tempH < 60 ? 22 : 12;
+		const avail = refH - tempH - 12 - (rows - 1) * gapY;
+		const h = Math.max(58, Math.min(120, Math.floor(avail / rows)));
+
+		this.tempChartBox.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+		this.tempChartBox.style.gap = `${gapY}px ${gapX}px`;
+
+		for (const c of (this.tempCharts || []))
+			c.box.style.height = h + 'px';
+	},
+
 	showTemps() {
 		const list = this.sensors || [];
 
@@ -933,6 +1174,98 @@ return baseclass.extend({
 				])
 			]);
 		}));
+
+		const key = JSON.stringify(list.map((s) => [ s.tech, s.name ]));
+
+		if (key != this.tempChartKey) {
+			this.tempChartKey = key;
+			this.tempCharts = list.map((s) => {
+				const canvas = E('canvas', {
+					'role': 'img',
+					'aria-label': s.name,
+					'style': 'position:absolute;inset:0;width:100%;height:100%'
+				});
+				const title = E('span', {
+					'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+				}, [ s.name ]);
+				const range = E('span', {
+					'style': 'font-family:var(--font-mono);white-space:nowrap'
+				});
+				const span = E('span', {
+					'style': 'position:absolute;left:0;bottom:2px;pointer-events:none;font:9.5px var(--font-mono);color:var(--ae-muted);opacity:.78'
+				});
+				const box = E('div', {
+					'class': 'ae-mini',
+					'title': s.tech,
+					'style': 'position:relative;height:112px'
+				}, [
+					canvas,
+					E('div', {
+						'style': 'position:absolute;top:0;left:0;right:38px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;font-size:10px;line-height:1.2;color:var(--ae-muted)'
+					}, [ title, range ]),
+					span
+				]);
+
+				return { tech: s.tech, sensor: s, canvas, range, span, box };
+			});
+			this.tempChartBox.replaceChildren(...this.tempCharts.map((c) => c.box));
+			requestAnimationFrame(() => { this.syncTempChartHeight(); this.drawTempCharts(true); });
+		}
+		else {
+			for (let i = 0; i < this.tempCharts.length; i++)
+				this.tempCharts[i].sensor = list[i];
+		}
+
+		this.syncTempChartHeight();
+		this.drawTempCharts(true);
+	},
+
+	drawTempCharts(force) {
+		if (!this.tempChartsOn || !this.tempCharts?.length)
+			return;
+
+		const nowPerf = performance.now() / 1000;
+
+		if (!force && this.motion && Math.abs(nowPerf - this.lastTempDraw) < .08)
+			return;
+
+		this.lastTempDraw = nowPerf;
+
+		const now = Date.now() / 1000;
+		const win = this.tempWin || 180;
+		const winLbl = tempWindowLabel(win);
+		const fmtMark = (c) => lib.fahrenheit() ? Math.round(c * 9 / 5 + 32) + '°' : c + '°';
+
+		for (const c of this.tempCharts) {
+			const s = c.sensor, hist = this.tempHists[c.tech] || [];
+
+			if (!hist.length)
+				continue;
+
+			const spanAvail = hist[hist.length - 1].t - hist[0].t;
+			const lag = this.motion && spanAvail > 3.2 ? Math.min(3.2, win * .05) : 0;
+			const t = Math.min(now - lag, hist[hist.length - 1].t);
+			const vis = hist.filter((p) => p.t >= t - win);
+			const vals = vis.length ? vis.map((p) => p.v) : [ hist[hist.length - 1].v ];
+			const lo = Math.min(...vals), hi = Math.max(...vals);
+			const min = lo < 22 ? Math.max(0, Math.floor((lo - 5) / 10) * 10) : 20;
+			const max = Math.max(90, Math.min(120, Math.ceil(((s.limit || 105) + 5) / 10) * 10));
+			const markVals = max <= 95 ? [ 35, 60, 85 ] : [ 40, 70, 100 ];
+			const marks = markVals.filter((v) => v > min && v < max).map((v) => [ v, fmtMark(v) ]);
+
+			c.range.textContent = lo == hi ? lib.temp(hi) : '%s–%s'.format(
+				lib.fahrenheit() ? Math.round(lo * 9 / 5 + 32) : lo.toFixed(0),
+				lib.temp(hi)
+			);
+			c.span.textContent = '-' + winLbl;
+
+			lib.stream(c.canvas, [ { key: 'v', heat: (v) => lib.heat(v, s), hist } ], t, {
+				scale: lib.linear(min, max, marks),
+				motion: this.motion,
+				window: win,
+				margin: 36
+			});
+		}
 	},
 
 	/* every tunnel the router has: netifd interfaces first, then bare devices */
