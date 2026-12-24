@@ -429,6 +429,7 @@ return baseclass.extend({
 				this.ifacePickBox.style.display = this.ifacePickOpen ? '' : 'none';
 				if (this.ifacePickOpen)
 					this.renderIfacePicker();
+				this.syncIfaceSize(true);
 			}
 		}, [ '+ ' + _('Add') ]);
 		this.tempBox = E('div', { 'class': 'ae-temps' });
@@ -498,8 +499,8 @@ return baseclass.extend({
 				]),
 				this.vpnBox
 			) },
-			{ id: 'ifaces', name: _('Interfaces'), size: 6, node: tile(
-				E('div', { 'class': 'ae-label' }, [
+			{ id: 'ifaces', name: _('Interfaces'), size: 5, fit: true, node: tile(
+				E('div', { 'class': 'ae-label', 'style': 'gap:4px 8px;align-items:center' }, [
 					E('span', {}, [ _('Interfaces') ]),
 					this.ifaceGraphLink,
 					this.ifacePickBtn
@@ -548,6 +549,8 @@ return baseclass.extend({
 			this.paint();
 			this.topoKey = null;
 			this.drawTopo();
+			if (this.model)
+				this.syncIfaceSize();
 		}).observe(root);
 	},
 
@@ -1229,7 +1232,7 @@ return baseclass.extend({
 
 		lib.store('ifaces', JSON.stringify(next));
 		this.ifaceKey = null;
-		this.showIfaces();
+		this.showIfaces(true);
 		this.renderIfacePicker();
 	},
 
@@ -1270,8 +1273,39 @@ return baseclass.extend({
 		);
 	},
 
+	/* column span matching the Ports tile's cell width, gap, and side margins */
+	ifaceSize(count) {
+		const n = count ?? this.ifaceItems.length;
+		const min = this.ifacePickOpen ? 6 : 3;
+
+		if (!n)
+			return this.ifacePickOpen ? 6 : 5;
+
+		const p = Math.max(4, Math.min(8, this.ports.length || 6));
+		const gridW = this.tiles.grid?.clientWidth || 0;
+
+		if (!gridW)
+			return Math.min(24, Math.max(min, Math.round(1 + n * 14 / p)));
+
+		const chrome = 38;
+		const step = (gridW + 14) / 24;
+		const portsW = Math.max(92, 15 * step - 14 - chrome);
+		const portW = Math.max(92, (portsW - (p - 1) * 8) / p);
+		const need = n * portW + (n - 1) * 8 + chrome;
+		let sp = Math.min(24, Math.max(min, Math.floor((need + 14) / step + .35)));
+
+		while (sp < 24 && (sp * step - 14 - chrome) < n * 92 + (n - 1) * 8)
+			sp++;
+
+		return sp;
+	},
+
+	syncIfaceSize(glide) {
+		this.tiles.setSize?.('ifaces', this.ifaceSize(), glide);
+	},
+
 	/* user-selected interfaces with type-specific SVG graphics and live traffic */
-	showIfaces() {
+	showIfaces(glide) {
 		const cands = this.ifaceCandidates();
 		const byKey = Object.fromEntries(cands.map((c) => [ c.key, c ]));
 		const keys = this.selectedIfaces(cands);
@@ -1282,8 +1316,10 @@ return baseclass.extend({
 		if (this.ifacePickOpen)
 			this.renderIfacePicker();
 
-		if (key == this.ifaceKey)
+		if (key == this.ifaceKey) {
+			this.syncIfaceSize();
 			return;
+		}
 
 		this.ifaceKey = key;
 		this.ifaceGraphLink.hidden = !list.length;
@@ -1293,6 +1329,7 @@ return baseclass.extend({
 			this.ifaceBox.replaceChildren(E('div', {
 				'style': 'font-size:12px;color:rgb(var(--ae-muted-rgb));padding:18px 6px;text-align:center;width:100%'
 			}, [ _('Click + Add to monitor an interface') ]));
+			this.syncIfaceSize(glide);
 			return;
 		}
 
@@ -1334,6 +1371,7 @@ return baseclass.extend({
 		});
 
 		this.ifaceBox.replaceChildren(...this.ifaceItems.map((p) => p.node));
+		this.syncIfaceSize(glide);
 	},
 
 	/* technical details of a monitored interface on hover/focus */
