@@ -9,7 +9,8 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
+"|| n%100>=20) ? 1 : 2);\n"
 
 #: htdocs/luci-static/resources/view/aether/rt.js:505
 msgid "%d connection"
@@ -205,8 +206,8 @@ msgid ""
 msgstr ""
 "Kanały od 52 do 144 są współdzielone z radarami pogodowymi i wojskowymi. "
 "Router musi nasłuchiwać co najmniej minutę przed użyciem takiego kanału i "
-"natychmiast go opuścić po wykryciu radaru, co może chwilowo przerwać "
-"Wi-Fi. W zamian bywają one najczystsze."
+"natychmiast go opuścić po wykryciu radaru, co może chwilowo przerwać Wi-Fi. "
+"W zamian bywają one najczystsze."
 
 #: htdocs/luci-static/resources/aether-dash.js:124
 #: htdocs/luci-static/resources/aether-dash.js:181
@@ -215,12 +216,11 @@ msgstr "Klienci"
 
 #: htdocs/luci-static/resources/view/aether/rt.js:461
 msgid ""
-"Closer to zero is stronger. Above -60 dBm is strong, -60 to -70 is fair, "
-"and below -70 a device may slow down or drop."
+"Closer to zero is stronger. Above -60 dBm is strong, -60 to -70 is fair, and "
+"below -70 a device may slow down or drop."
 msgstr ""
-"Im bliżej zera, tym silniejszy sygnał. Powyżej -60 dBm jest mocny, od -60 "
-"do -70 zadowalający, a poniżej -70 urządzenie może zwolnić lub się "
-"rozłączać."
+"Im bliżej zera, tym silniejszy sygnał. Powyżej -60 dBm jest mocny, od -60 do "
+"-70 zadowalający, a poniżej -70 urządzenie może zwolnić lub się rozłączać."
 
 #: htdocs/luci-static/resources/aether-dash.js:787
 msgid "Collisions"
@@ -303,8 +303,8 @@ msgstr "Pobieranie teraz"
 #: htdocs/luci-static/resources/aether-tiles.js:43
 msgid "Drag a tile by its name to move it. The layout is kept in this browser."
 msgstr ""
-"Przeciągnij kafelek za jego nazwę, aby go przenieść. Układ jest zapisywany "
-"w tej przeglądarce."
+"Przeciągnij kafelek za jego nazwę, aby go przenieść. Układ jest zapisywany w "
+"tej przeglądarce."
 
 #: htdocs/luci-static/resources/aether-lib.js:163
 msgid "Drive"
@@ -407,8 +407,8 @@ msgstr "Ukryj %s"
 
 #: htdocs/luci-static/resources/view/aether/rt.js:478
 msgid ""
-"Hotspots from devices on your Wi-Fi, such as a Roku, follow your channel "
-"and are not counted."
+"Hotspots from devices on your Wi-Fi, such as a Roku, follow your channel and "
+"are not counted."
 msgstr ""
 "Hotspoty tworzone przez urządzenia w Twojej sieci Wi-Fi (np. Roku) używają "
 "tego samego kanału i nie są zliczane."
@@ -423,8 +423,8 @@ msgid ""
 "How far the signal stands out from the background. 25 dB or more is "
 "comfortable."
 msgstr ""
-"O ile sygnał przewyższa poziom szumu tła. Wartość 25 dB lub więcej "
-"zapewnia komfortową pracę."
+"O ile sygnał przewyższa poziom szumu tła. Wartość 25 dB lub więcej zapewnia "
+"komfortową pracę."
 
 #: htdocs/luci-static/resources/view/aether/rt.js:463
 msgid ""
@@ -477,8 +477,8 @@ msgstr "Wymagany JavaScript!"
 
 #: htdocs/luci-static/resources/view/aether/rt.js:476
 msgid ""
-"Judged on how busy your current channel is. The radio may refuse to look "
-"at other channels while it is in use, so they cannot be compared from here."
+"Judged on how busy your current channel is. The radio may refuse to look at "
+"other channels while it is in use, so they cannot be compared from here."
 msgstr ""
 "Oceniane na podstawie zajętości obecnego kanału. Radio może odmówić "
 "skanowania innych kanałów podczas pracy, więc nie można ich tu porównać."
@@ -573,7 +573,8 @@ msgstr "Minut po pełnej godzinie"
 
 #: htdocs/luci-static/resources/view/aether/cron.js:199
 msgid "Minutes past the hour go from 0 to 59."
-msgstr "Liczba minut po pełnej godzinie musi mieścić się w zakresie od 0 do 59."
+msgstr ""
+"Liczba minut po pełnej godzinie musi mieścić się w zakresie od 0 do 59."
 
 #: htdocs/luci-static/resources/view/aether/rt.js:565
 msgid "Most connections"
@@ -632,8 +633,7 @@ msgid ""
 "mode should only be used to install a firmware upgrade"
 msgstr ""
 "Żadne zmiany ustawień nie zostaną zapisane i przepadną po ponownym "
-"uruchomieniu. Ten tryb służy wyłącznie do wgrania aktualizacji "
-"oprogramowania"
+"uruchomieniu. Ten tryb służy wyłącznie do wgrania aktualizacji oprogramowania"
 
 #: htdocs/luci-static/resources/view/aether/rt.js:437
 msgid "No devices on Wi-Fi"
@@ -832,9 +832,8 @@ msgid ""
 "suggested only when it is clearly better."
 msgstr ""
 "Ocena na podstawie sieci wykrytych w pobliżu: mniej i słabsze sieci dają "
-"wyższy wynik. Proponowane są tylko kanały 1, 6 i 11, ponieważ nie "
-"nakładają się na siebie. Zmiana jest sugerowana tylko wtedy, gdy daje "
-"wyraźną poprawę."
+"wyższy wynik. Proponowane są tylko kanały 1, 6 i 11, ponieważ nie nakładają "
+"się na siebie. Zmiana jest sugerowana tylko wtedy, gdy daje wyraźną poprawę."
 
 #: htdocs/luci-static/resources/aether-dash.js:783
 msgid "Sent"
@@ -967,19 +966,19 @@ msgstr "Kanał jest zajęty w %d%%."
 
 #: htdocs/luci-static/resources/view/aether/cron.js:283
 msgid ""
-"The schedule was changed somewhere else, so nothing was saved. The list "
-"now shows the current one."
+"The schedule was changed somewhere else, so nothing was saved. The list now "
+"shows the current one."
 msgstr ""
 "Harmonogram został zmieniony w innym miejscu, więc nic nie zapisano. Lista "
 "pokazuje teraz aktualny stan."
 
 #: ucode/template/themes/aether/header.ut:82
 msgid ""
-"There is no password set on this router. Please configure a root password "
-"to protect the web interface."
+"There is no password set on this router. Please configure a root password to "
+"protect the web interface."
 msgstr ""
-"Na tym routerze nie ustawiono hasła. Skonfiguruj hasło użytkownika root, "
-"aby zabezpieczyć interfejs WWW."
+"Na tym routerze nie ustawiono hasła. Skonfiguruj hasło użytkownika root, aby "
+"zabezpieczyć interfejs WWW."
 
 #: htdocs/luci-static/resources/view/aether/cron.js:177
 msgid "Time"
@@ -1108,7 +1107,8 @@ msgid "Wi-Fi signal"
 msgstr "Sygnał Wi-Fi"
 
 #: htdocs/luci-static/resources/view/aether/cron.js:236
-msgid "Wi-Fi stays off until something turns it on. Add a second task for that."
+msgid ""
+"Wi-Fi stays off until something turns it on. Add a second task for that."
 msgstr ""
 "Wi-Fi pozostanie wyłączone, dopóki coś go nie włączy. Dodaj do tego drugie "
 "zadanie."
@@ -1491,11 +1491,11 @@ msgid "updates every second"
 msgstr "odświeżane co sekundę"
 
 msgid ""
-"SQM is not running right now. Turn it on below and save, and its queues "
-"show up here."
+"SQM is not running right now. Turn it on below and save, and its queues show "
+"up here."
 msgstr ""
-"SQM nie jest obecnie uruchomione. Włącz je poniżej i zapisz, a jego "
-"kolejki pojawią się tutaj."
+"SQM nie jest obecnie uruchomione. Włącz je poniżej i zapisz, a jego kolejki "
+"pojawią się tutaj."
 
 msgid "All traffic"
 msgstr "Cały ruch"
@@ -1560,3 +1560,47 @@ msgid ""
 msgstr ""
 "Opóźnienie pokazuje czas oczekiwania pakietów w kolejce. Kolor zielony "
 "oznacza wartość poniżej celu cake."
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Add"
+msgstr "Dodaj"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Bridge"
+msgstr "Mostek"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Click + Add to monitor an interface"
+msgstr "Kliknij + Dodaj, aby monitorować interfejs"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Connector"
+msgstr "Złącze"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Hide graphs"
+msgstr "Ukryj wykresy"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Interfaces"
+msgstr "Interfejsy"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Module"
+msgstr "Moduł"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Protocol"
+msgstr "Protokół"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Select interfaces to monitor (saved in this browser)"
+msgstr "Wybierz interfejsy do monitorowania (zapisane w tej przeglądarce)"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Show graphs"
+msgstr "Pokaż wykresy"
+
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "offline"
+msgstr "offline"
