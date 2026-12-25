@@ -234,7 +234,10 @@ return baseclass.extend({
 		this.tempHists = readTempHists();
 		this.tempCharts = [];
 		this.tempChartKey = null;
+		this.tempCombined = null;
+		this.tempOrder = [];
 		this.tempChartsOn = lib.load('temp.charts', 'on') != 'off';
+		this.tempChartMode = lib.load('temp.chart.mode', 'combined') == 'separate' ? 'separate' : 'combined';
 		this.tempWin = readTempWindow();
 		this.tempSavedAt = 0;
 		this.lastTempDraw = 0;
@@ -306,6 +309,18 @@ return baseclass.extend({
 				}
 			}
 		}, [ this.tempChartsOn ? _('Hide graphs') : _('Show graphs') ]);
+
+		this.tempModeToggle = lib.choice(
+			[ [ 'combined', _('Combined') ], [ 'separate', _('Separate') ] ],
+			this.tempChartMode,
+			(id) => {
+				this.tempChartMode = id;
+				lib.store('temp.chart.mode', id);
+				this.tempChartKey = null;
+				this.showTemps();
+			}
+		);
+		this.tempModeToggle.setAttribute('aria-label', _('Graph layout'));
 
 		this.tempWinMenuOpen = false;
 		this.tempWinBtn = E('button', {
@@ -419,6 +434,7 @@ return baseclass.extend({
 					E('span', { 'style': 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto' }, [
 						lib.unitSwitch(() => { this.showTemps(); this.drawTempCharts(true); }),
 						this.tempChartToggle,
+						this.tempModeToggle,
 						this.tempWinWrap
 					])
 				]),
@@ -1140,6 +1156,22 @@ return baseclass.extend({
 
 		const refH = this.ifaceItems?.[0]?.node?.offsetHeight || this.ports?.[0]?.node?.offsetHeight || 192;
 		const tempH = this.tempBox?.offsetHeight || 34;
+
+		if (this.tempChartMode == 'combined') {
+			this.tempChartBox.style.gridTemplateColumns = 'minmax(0, 1fr)';
+			this.tempChartBox.style.gap = '0';
+
+			if (this.tempCombined) {
+				const minH = Math.min(240, Math.max(150, Math.min(count, 8) * 34 + 18));
+				const avail = refH - tempH - 12;
+				const h = Math.max(minH, Math.min(240, Math.floor(avail)));
+
+				this.tempCombined.plot.style.height = h + 'px';
+			}
+
+			return;
+		}
+
 		const boxW = this.tempChartBox.clientWidth || this.tempBox?.clientWidth || 600;
 		const cols = boxW >= count * 118 ? count : Math.max(1, Math.floor((boxW + 12) / 145));
 		const rows = Math.ceil(count / cols);
@@ -1175,43 +1207,73 @@ return baseclass.extend({
 			]);
 		}));
 
-		const key = JSON.stringify(list.map((s) => [ s.tech, s.name ]));
+		const techs = list.map((s) => s.tech);
+
+		if (this.tempOrder.length != techs.length || techs.some((t) => !this.tempOrder.includes(t)))
+			this.tempOrder = list.slice().sort((a, b) => b.temp - a.temp).map((s) => s.tech);
+
+		const key = JSON.stringify([ this.tempChartMode, list.map((s) => [ s.tech, s.name ]) ]);
 
 		if (key != this.tempChartKey) {
 			this.tempChartKey = key;
-			this.tempCharts = list.map((s) => {
+
+			if (this.tempChartMode == 'combined') {
+				const legend = E('div', { 'class': 'ae-legend', 'style': 'display:none;margin:0 0 6px;font-size:11px' });
 				const canvas = E('canvas', {
 					'role': 'img',
-					'aria-label': s.name,
+					'aria-label': _('Temperatures'),
 					'style': 'position:absolute;inset:0;width:100%;height:100%'
-				});
-				const title = E('span', {
-					'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
-				}, [ s.name ]);
-				const range = E('span', {
-					'style': 'font-family:var(--font-mono);white-space:nowrap'
 				});
 				const span = E('span', {
 					'style': 'position:absolute;left:0;bottom:2px;pointer-events:none;font:9.5px var(--font-mono);color:var(--ae-muted);opacity:.78'
 				});
-				const box = E('div', {
+				const plot = E('div', {
 					'class': 'ae-mini',
-					'title': s.tech,
-					'style': 'position:relative;height:112px'
-				}, [
-					canvas,
-					E('div', {
-						'style': 'position:absolute;top:0;left:0;right:38px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;font-size:10px;line-height:1.2;color:var(--ae-muted)'
-					}, [ title, range ]),
-					span
-				]);
+					'style': 'position:relative;height:160px'
+				}, [ canvas, span ]);
+				const wrap = E('div', { 'style': 'min-width:0' }, [ legend, plot ]);
 
-				return { tech: s.tech, sensor: s, canvas, range, span, box };
-			});
-			this.tempChartBox.replaceChildren(...this.tempCharts.map((c) => c.box));
+				this.tempCharts = [];
+				this.tempCombined = { canvas, span, legend, plot, wrap };
+				this.tempChartBox.replaceChildren(wrap);
+			}
+			else {
+				this.tempCombined = null;
+				this.tempCharts = list.map((s) => {
+					const canvas = E('canvas', {
+						'role': 'img',
+						'aria-label': s.name,
+						'style': 'position:absolute;inset:0;width:100%;height:100%'
+					});
+					const title = E('span', {
+						'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+					}, [ s.name ]);
+					const range = E('span', {
+						'style': 'font-family:var(--font-mono);white-space:nowrap'
+					});
+					const span = E('span', {
+						'style': 'position:absolute;left:0;bottom:2px;pointer-events:none;font:9.5px var(--font-mono);color:var(--ae-muted);opacity:.78'
+					});
+					const box = E('div', {
+						'class': 'ae-mini',
+						'title': s.tech,
+						'style': 'position:relative;height:112px'
+					}, [
+						canvas,
+						E('div', {
+							'style': 'position:absolute;top:0;left:0;right:38px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;font-size:10px;line-height:1.2;color:var(--ae-muted)'
+						}, [ title, range ]),
+						span
+					]);
+
+					return { tech: s.tech, sensor: s, canvas, range, span, box };
+				});
+				this.tempChartBox.replaceChildren(...this.tempCharts.map((c) => c.box));
+			}
+
 			requestAnimationFrame(() => { this.syncTempChartHeight(); this.drawTempCharts(true); });
 		}
-		else {
+		else if (this.tempChartMode == 'separate') {
 			for (let i = 0; i < this.tempCharts.length; i++)
 				this.tempCharts[i].sensor = list[i];
 		}
@@ -1221,7 +1283,12 @@ return baseclass.extend({
 	},
 
 	drawTempCharts(force) {
-		if (!this.tempChartsOn || !this.tempCharts?.length)
+		if (!this.tempChartsOn)
+			return;
+
+		const combined = this.tempChartMode == 'combined';
+
+		if (combined ? !this.tempCombined : !this.tempCharts?.length)
 			return;
 
 		const nowPerf = performance.now() / 1000;
@@ -1235,6 +1302,89 @@ return baseclass.extend({
 		const win = this.tempWin || 180;
 		const winLbl = tempWindowLabel(win);
 		const fmtMark = (c) => lib.fahrenheit() ? Math.round(c * 9 / 5 + 32) + '°' : c + '°';
+
+		if (combined) {
+			const c = this.tempCombined, list = this.sensors || [];
+
+			if (!list.length)
+				return;
+
+			const byTech = Object.fromEntries(list.map((s) => [ s.tech, s ]));
+			const ordered = (this.tempOrder?.length ? this.tempOrder : list.map((s) => s.tech))
+				.map((tech) => byTech[tech]).filter((s) => s).slice(0, 8);
+			const short = (v) => lib.temp(v).replace(/ .*$/, '°');
+			const wide = (c.plot.clientWidth || this.tempChartBox.clientWidth || 0) >= 520;
+			let newest = 0, spanAvail = 0, loAll = Infinity, maxLimit = 90;
+			const rows = [];
+
+			for (const s of ordered) {
+				const hist = this.tempHists[s.tech] || [];
+
+				if (!hist.length)
+					continue;
+
+				const firstT = hist[0].t, lastT = hist[hist.length - 1].t;
+
+				newest = Math.max(newest, lastT);
+				spanAvail = Math.max(spanAvail, lastT - firstT);
+				maxLimit = Math.max(maxLimit, s.limit || 105);
+				rows.push({ s, hist });
+			}
+
+			if (!rows.length)
+				return;
+
+			const lag = this.motion && spanAvail > 3.2 ? Math.min(3.2, win * .05) : 0;
+			const t = Math.min(now - lag, newest);
+
+			for (const r of rows) {
+				const vis = r.hist.filter((p) => p.t >= t - win);
+				const vals = vis.length ? vis.map((p) => p.v) : [ r.hist[r.hist.length - 1].v ];
+
+				r.lo = Math.min(...vals);
+				r.hi = Math.max(...vals);
+				loAll = Math.min(loAll, r.lo);
+			}
+
+			const min = loAll < 22 ? Math.max(0, Math.floor((loAll - 5) / 10) * 10) : 20;
+			const max = Math.max(90, Math.min(120, Math.ceil((maxLimit + 5) / 10) * 10));
+			const markVals = max <= 95 ? [ 35, 60, 85 ] : [ 40, 70, 100 ];
+			const marks = markVals.filter((v) => v > min && v < max).map((v) => [ v, fmtMark(v) ]);
+			const lanes = rows.map((r) => ({
+				key: 'v',
+				label: r.s.name,
+				hist: r.hist,
+				heat: (v) => lib.heat(v, r.s),
+				tag: wide ? (v) => [
+					r.s.name,
+					lib.temp(v),
+					r.lo == r.hi ? lib.zone(v, r.s).word : lib.zone(v, r.s).word + ' • ' + short(r.lo) + '–' + short(r.hi)
+				] : null
+			}));
+
+			c.span.textContent = '-' + winLbl;
+			lib.stream(c.canvas, lanes, t, {
+				scale: lib.linear(min, max, marks),
+				motion: this.motion,
+				window: win,
+				margin: wide ? 228 : 36
+			});
+
+			if (wide) {
+				c.legend.style.display = 'none';
+				c.legend.replaceChildren();
+			}
+			else {
+				c.legend.style.display = 'flex';
+				c.legend.replaceChildren(...rows.map((r) => {
+					const v = lib.at('v', t, (x) => x, r.hist);
+
+					return E('span', { 'style': 'color:' + lib.css(lib.heat(v, r.s)) }, [ r.s.name + ' ' + lib.temp(v) ]);
+				}));
+			}
+
+			return;
+		}
 
 		for (const c of this.tempCharts) {
 			const s = c.sensor, hist = this.tempHists[c.tech] || [];
