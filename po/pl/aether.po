@@ -1604,3 +1604,12 @@ msgstr "Pokaż wykresy"
 #: htdocs/luci-static/resources/aether-dash.js
 msgid "offline"
 msgstr "offline"
+
+msgid "Combined"
+msgstr "Wspólny"
+
+msgid "Separate"
+msgstr "Osobne"
+
+msgid "Graph layout"
+msgstr "Układ wykresu"
