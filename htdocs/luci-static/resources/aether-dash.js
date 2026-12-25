@@ -861,7 +861,9 @@ return baseclass.extend({
 			const back = pic.appendChild(svg('circle', { cx: isSfp && !isSc ? 47 : 42, r: 2.4, fill: isWan ? DOWN : UP, opacity: 0 }));
 			const num = E('small', {}, [ up ? '' : _('no link') ]);
 			const tip = E('div', { 'class': 'ae-tip', 'role': 'tooltip' });
-			const name = p.role == 'wan' ? 'WAN' : p.device.replace(/^lan(\d+)$/, 'LAN $1').replace(/^sfp(\d+)$/i, 'SFP $1');
+			const name = /^sfp(\d*)$/i.test(p.device)
+				? p.device.replace(/^sfp(\d+)$/i, 'SFP $1').replace(/^sfp$/i, 'SFP')
+				: p.role == 'wan' ? 'WAN' : p.device.replace(/^lan(\d+)$/, 'LAN $1');
 
 			return {
 				id: isWan ? 'net' : 'dev:' + p.device, device: p.device, name, tip, up, led, down, back, num, phase: 0, a: 0, b: 0,
